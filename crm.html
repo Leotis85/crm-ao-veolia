@@ -1033,6 +1033,8 @@
   .kanban-column.end-gagne { border-top: 3px solid #0ca30c; }
   .kanban-column.end-perdu { border-top: 3px solid #d03b3b; }
   .kanban-column.end-abandonne { border-top: 3px solid #fab219; }
+  .kanban-column.end-demande_traitee { border-top: 3px solid #0ca30c; }
+  .kanban-column.end-demande_sans_suite { border-top: 3px solid #898781; }
 
   .kanban-column.collapsed {
     flex: 0 0 46px;
@@ -1324,6 +1326,8 @@
   .ao-step-end.end-gagne:hover, .ao-step-end.end-gagne.current { background: #0ca30c; border-color: #0ca30c; color: #fff; }
   .ao-step-end.end-perdu:hover, .ao-step-end.end-perdu.current { background: #d03b3b; border-color: #d03b3b; color: #fff; }
   .ao-step-end.end-abandonne:hover, .ao-step-end.end-abandonne.current { background: #fab219; border-color: #fab219; color: #1c1f26; }
+  .ao-step-end.end-demande_traitee:hover, .ao-step-end.end-demande_traitee.current { background: #0ca30c; border-color: #0ca30c; color: #fff; }
+  .ao-step-end.end-demande_sans_suite:hover, .ao-step-end.end-demande_sans_suite.current { background: #898781; border-color: #898781; color: #fff; }
 
   .ao-fiche-body {
     flex: 1;
@@ -1415,7 +1419,7 @@
   .ao-taches { flex-shrink: 0; }
   .ao-contacts-group + .ao-contacts-group { margin-top: 10px; }
   /* .fiche-form en préfixe : doit l'emporter sur ".fiche-form label.ao-field" (display). */
-  .fiche-form .ao-commerce-only[hidden], #f-exe-wrap[hidden], #f-syndic_id-wrap[hidden], #f-k-syndic_id-wrap[hidden], #f-contrat_id-wrap[hidden], .ao-contrat-warning[hidden], #ao-contrat-section[hidden], #contrat-aos-section[hidden] { display: none; }
+  .fiche-form .ao-commerce-only[hidden], .fiche-form .ao-hide-exploitation[hidden], .fiche-form .ao-exploitation-only[hidden], #f-exe-wrap[hidden], #f-syndic_id-wrap[hidden], #f-k-syndic_id-wrap[hidden], #f-contrat_id-wrap[hidden], .ao-contrat-warning[hidden], #ao-contrat-section[hidden], #contrat-aos-section[hidden] { display: none; }
   .ao-contrat-warning { font-size: 12px; color: var(--color-danger); font-weight: 600; margin: 0 0 6px 118px; }
   .ao-contrat-line { font-size: 13px; margin-bottom: 6px; }
   .ao-contrat-line a { color: var(--color-primary); font-weight: 600; }
@@ -2603,22 +2607,25 @@
             <select id="f-contrat_id" data-ao-key="contrat_id"></select>
           </label>
           <div class="ao-contrat-warning" id="f-contrat-warning" hidden>Un avenant doit être rattaché à un contrat.</div>
-          <label class="ao-field">Type de client
+          <label class="ao-field ao-exploitation-only" hidden>Demandeur
+            <select id="f-demandeur_id" data-ao-key="demandeur_id"></select>
+          </label>
+          <label class="ao-field ao-hide-exploitation">Type de client
             <select id="f-type_client" data-ao-key="type_client"></select>
           </label>
           <label class="ao-field" id="f-syndic_id-wrap">Syndic
             <select id="f-syndic_id" data-ao-key="syndic_id"></select>
           </label>
-          <label class="ao-field">Valeur (€)
+          <label class="ao-field ao-hide-exploitation">Valeur (€)
             <input type="number" id="f-valeur_estimee" placeholder="—" data-ao-key="valeur_estimee" step="1" min="0">
           </label>
           <label class="ao-field">Lieu
             <input type="text" id="f-lieu" placeholder="—" data-ao-key="lieu">
           </label>
-          <label class="ao-field">AMO / BE
+          <label class="ao-field ao-hide-exploitation">AMO / BE
             <select id="f-amo_id" data-ao-key="amo_id"></select>
           </label>
-          <label class="ao-field">Concurrence
+          <label class="ao-field ao-hide-exploitation">Concurrence
             <input type="text" id="f-concurrence" placeholder="—" data-ao-key="concurrence">
           </label>
           <div class="ao-field ao-field-stack ao-commerce-only" data-ao-key="type_marche">
@@ -2633,13 +2640,19 @@
 
         <section class="ao-side-section">
           <h3>Dates</h3>
-          <label class="ao-field" title="Posée automatiquement à la sortie de « A venir », modifiable">Entrée en étude
+          <label class="ao-field ao-exploitation-only" hidden>Date de la demande
+            <input type="date" id="f-date_demande" data-ao-key="date_demande">
+          </label>
+          <label class="ao-field ao-exploitation-only" hidden>Échéance souhaitée
+            <input type="date" id="f-date_echeance" data-ao-key="date_echeance">
+          </label>
+          <label class="ao-field ao-hide-exploitation" title="Posée automatiquement à la sortie de « A venir », modifiable">Entrée en étude
             <input type="date" id="f-date_entree_etude" data-ao-key="date_entree_etude">
           </label>
-          <label class="ao-field">Visite
+          <label class="ao-field ao-hide-exploitation">Visite
             <input type="date" id="f-date_visite" data-ao-key="date_visite">
           </label>
-          <label class="ao-field">Remise
+          <label class="ao-field ao-hide-exploitation">Remise
             <input type="date" id="f-date_remise" data-ao-key="date_remise">
           </label>
           <label class="ao-field ao-commerce-only">Prise d'effet
@@ -2658,7 +2671,7 @@
           </div>
         </section>
 
-        <section class="ao-side-section">
+        <section class="ao-side-section ao-hide-exploitation">
           <h3>Résultat</h3>
           <label class="ao-field">Résultat
             <select id="f-resultat" data-ao-key="resultat"></select>
@@ -2710,7 +2723,7 @@
 
     <div class="ao-fiche-create-footer" id="ao-create-footer">
       <button type="button" class="btn-secondary" id="ao-form-cancel">Annuler</button>
-      <button type="submit" class="btn-primary">Créer l'AO</button>
+      <button type="submit" class="btn-primary" id="ao-create-submit">Créer l'AO</button>
     </div>
   </form>
 </div>
@@ -3547,6 +3560,12 @@
     { id: "gagne", label: "Gagné" },
     { id: "perdu", label: "Perdu" },
     { id: "abandonne", label: "Abandonné" },
+    // Exploitation (2026-11-27) : demandes client sur un contrat.
+    { id: "demande_nouvelle", label: "Nouvelle demande" },
+    { id: "demande_en_cours", label: "En cours" },
+    { id: "demande_attente", label: "En attente (client / interne)" },
+    { id: "demande_traitee", label: "Traitée" },
+    { id: "demande_sans_suite", label: "Sans suite" },
   ];
   const PHASE_OPTIONS = PHASES.map((p) => p.id);
   // Colonnes affichées par onglet de service (2026-11-11) : chaque pipeline a
@@ -3555,6 +3574,7 @@
   const PIPELINE_PHASES_BY_SERVICE = {
     Commerce: ["a_venir", "a_faire", "etude", "negociation", "attente_reponse", "gagne", "perdu", "abandonne"],
     Travaux: ["a_venir", "a_faire", "etude", "attente_reponse", "execution", "gagne", "perdu", "abandonne"],
+    Exploitation: ["demande_nouvelle", "demande_en_cours", "demande_attente", "demande_traitee", "demande_sans_suite"],
   };
   const PHASE_LABEL_OVERRIDES_BY_SERVICE = {
     Travaux: { gagne: "Facturé / Fini" },
@@ -3568,7 +3588,8 @@
   const PRE_ETUDE_PHASES = ["a_venir", "a_faire"];
   // Phases finales : boutons à part dans la fiche AO, colonnes repliables
   // dans le pipeline.
-  const AO_TERMINAL_PHASES = ["gagne", "perdu", "abandonne"];
+  const AO_TERMINAL_PHASES = ["gagne", "perdu", "abandonne", "demande_traitee", "demande_sans_suite"];
+  const EXPLOITATION_PHASES = ["demande_nouvelle", "demande_en_cours", "demande_attente", "demande_traitee", "demande_sans_suite"];
   const PHASE_FALLBACK_COLUMN = { negociation: "attente_reponse", execution: "gagne" };
   function pipelinePhasesFor(service) {
     return PIPELINE_PHASES_BY_SERVICE[service] || PHASE_OPTIONS;
@@ -3606,6 +3627,10 @@
     gagne: "Gagné",
     perdu: "Perdu",
     abandonne: "Abandonné",
+    // Exploitation : résultats propres, pour ne jamais compter une demande
+    // comme un AO gagné / perdu (accueil, reporting Commerce / Travaux).
+    demande_traitee: "Traitée",
+    demande_sans_suite: "Sans suite",
     // Travaux : l'Exécution compte comme "En cours" (2026-11-13), l'AO ne
     // devient Gagné qu'en "Facturé / Fini".
   };
@@ -3774,13 +3799,18 @@
     "Non renseigné": "#898781",
   };
   const TYPE_AO_OPTIONS = ["Appel d'offres", "Renouvellement", "Avenant", "Sollicitation directe", "Proposition travaux"];
+  // Types de demande (Exploitation, 2026-11-27), stockés dans aos.type.
+  const DEMANDE_TYPE_OPTIONS = ["Réclamation", "Dépannage / Intervention", "Demande de devis", "Question contractuelle", "Autre"];
+  const DEMANDE_RESULTAT_OPTIONS = ["En cours", "Traitée", "Sans suite"];
   // Prestations d'un contrat ET types de marché d'un AO : une seule liste,
   // pour qu'un AO gagné se retrouve tel quel dans le contrat (et l'inverse
   // pour un renouvellement / avenant). Une valeur hors liste déjà
   // enregistrée reste affichée (cochée) dans les fiches pour ne pas être perdue.
   const PRESTATION_OPTIONS = ["P1", "P2", "P3", "P5", "PFI", "R1", "R2", "CPE"];
   const TYPE_MARCHE_OPTIONS = PRESTATION_OPTIONS;
-  const SERVICE_OPTIONS = ["Commerce", "Travaux"];
+  const SERVICE_OPTIONS = ["Commerce", "Travaux", "Exploitation"];
+  // Services qui ont un plan de charge / des KPI d'AO (pas l'Exploitation).
+  const AO_SERVICES = ["Commerce", "Travaux"];
   const RESULTAT_OPTIONS = ["En cours", "Gagné", "Perdu", "Abandonné"];
   const STATUT_TACHE_OPTIONS = ["Pas commencé", "En cours", "Terminé"];
   const PRIORITE_OPTIONS = ["Normale", "Haute"];
@@ -3996,7 +4026,7 @@
       taches_liees: [],
       ...partial,
     });
-    if (!PRE_ETUDE_PHASES.includes(ao.phase) && !ao.date_entree_etude) {
+    if (!PRE_ETUDE_PHASES.includes(ao.phase) && !ao.date_entree_etude && !isAOExploitation(ao)) {
       ao.date_entree_etude = localDateKey(new Date());
     }
     if (ao.phase === "execution" && !ao.date_debut_exe) ao.date_debut_exe = localDateKey(new Date());
@@ -4156,7 +4186,7 @@
       Object.assign(record, changes);
       // Première sortie de "A venir" / "A faire" -> pose la date de départ du
       // plan de charge, une seule fois (reste modifiable à la main ensuite).
-      if (!PRE_ETUDE_PHASES.includes(record.phase) && !record.date_entree_etude) {
+      if (!PRE_ETUDE_PHASES.includes(record.phase) && !record.date_entree_etude && !isAOExploitation(record)) {
         record.date_entree_etude = localDateKey(new Date());
       }
       // Passage en Exécution (Travaux) -> début d'exécution, une seule fois.
@@ -4573,7 +4603,7 @@
     const pipeEl = document.getElementById("home-pipeline");
     pipeEl.innerHTML = phases.map((id) => {
       const list = enCours.filter((a) => a.phase === id);
-      if (!list.length && (id === "execution" || id === "negociation")) return "";
+      if (!list.length && (id === "execution" || id === "negociation" || EXPLOITATION_PHASES.includes(id))) return "";
       const sum = list.reduce((s, a) => s + (Number(a.valeur_estimee) || 0), 0);
       return `
         <button type="button" class="home-pipe-step${list.length ? "" : " is-empty"}">
@@ -4691,6 +4721,8 @@
     // onglets, cohérent avec la visibilité RLS "migration douce" (§9).
     const aoServices = ao.service || [];
     if (activePipelineService && aoServices.length && !aoServices.includes(activePipelineService)) return false;
+    // Un AO sans service apparaît partout… sauf dans les demandes Exploitation.
+    if (activePipelineService === "Exploitation" && !aoServices.length) return false;
     if (pipelineFilters.type_client && ao.type_client !== pipelineFilters.type_client) return false;
     if (pipelineFilters.type_marche && !(ao.type_marche || []).includes(pipelineFilters.type_marche)) return false;
     if (pipelineFilters.assigne_a && !ao.assigne_a.includes(pipelineFilters.assigne_a)) return false;
@@ -4714,8 +4746,15 @@
   function renderAOCard(ao) {
     const phaseIndex = PHASE_OPTIONS.indexOf(ao.phase);
     const showDeadline = phaseIndex === -1 || phaseIndex < PHASE_POST_REMISE_INDEX;
-    const days = showDeadline ? daysBetween(ao.date_remise) : null;
+    const demande = isAOExploitation(ao);
+    const days = demande
+      ? (AO_TERMINAL_PHASES.includes(ao.phase) ? null : daysBetween(ao.date_echeance))
+      : (showDeadline ? daysBetween(ao.date_remise) : null);
     const marche = (ao.type_marche || []).join(", ");
+    const demandeur = demande && ao.demandeur_id ? appData.contacts.find((c) => c.id === ao.demandeur_id) : null;
+    const sub = demande
+      ? [demandeur ? demandeur.nom : "", ao.date_demande ? `demandée le ${formatDate(ao.date_demande)}` : ""]
+      : [entrepriseNom(ao.syndic_id), ao.type_client, marche];
     return `
       <div class="kanban-card ${AO_PRIORITE_CLASS[ao.priorite] || ""}" draggable="true" data-id="${ao.id}">
         <div class="kanban-card-badges">
@@ -4723,7 +4762,7 @@
           ${AO_PRIORITE_CLASS[ao.priorite] ? `<span class="badge-prio ${AO_PRIORITE_CLASS[ao.priorite]}">${escapeHtml(ao.priorite)}</span>` : ""}
         </div>
         <div class="list-item-title">${escapeHtml(ao.nom_projet || "(sans nom)")}</div>
-        <div class="list-item-sub">${escapeHtml([entrepriseNom(ao.syndic_id), ao.type_client, marche].filter(Boolean).join(" · "))}</div>
+        <div class="list-item-sub">${escapeHtml(sub.filter(Boolean).join(" · "))}</div>
         ${findContrat(ao.contrat_id) ? `<div class="list-item-sub kanban-card-contrat">↳ ${escapeHtml(findContrat(ao.contrat_id).nom || "")}</div>` : ""}
         <div class="kanban-card-footer">
           ${days !== null ? `<span class="days-badge ${joursRestantsClass(days)}">${joursRestantsLabel(days)}</span>` : "<span></span>"}
@@ -4736,6 +4775,8 @@
   function renderPipeline() {
     renderPipelineServiceTabs();
     renderPipelineFilters();
+    document.getElementById("btn-new-ao").textContent =
+      activePipelineService === "Exploitation" ? "+ Nouvelle demande" : "+ Nouvel AO";
     const board = document.getElementById("kanban-board");
     const filtered = appData.aos.filter(aoMatchesFilters);
 
@@ -4749,7 +4790,7 @@
           <div class="kanban-column-header" ${collapsible ? `data-toggle="${id}" title="${collapsed ? "Déplier" : "Replier"} la colonne"` : ""}>
             <span>${collapsible ? (collapsed ? "▸ " : "▾ ") : ""}${escapeHtml(label)}</span>
             <span class="kanban-column-header-right">
-              ${collapsible ? "" : `<button type="button" class="kanban-add" data-add-phase="${escapeHtml(id)}" title="Nouvel AO dans « ${escapeHtml(label)} »">+</button>`}
+              ${collapsible ? "" : `<button type="button" class="kanban-add" data-add-phase="${escapeHtml(id)}" title="${activePipelineService === "Exploitation" ? "Nouvelle demande" : "Nouvel AO"} dans « ${escapeHtml(label)} »">+</button>`}
               <span class="badge-type">${cards.length}</span>
             </span>
           </div>
@@ -4973,7 +5014,7 @@
     const todayKey = localDateKey(new Date());
     const rangeStart = weeks[0].startKey;
     const rangeEnd = weeks[weeks.length - 1].endKey;
-    const services = availablePipelineServices();
+    const services = availablePipelineServices().filter((s) => AO_SERVICES.includes(s));
     const container = document.getElementById("gantt-container");
 
     if (!services.length) {
@@ -5164,8 +5205,11 @@
     const type = ficheEl("f-type").value;
     const contratId = ficheEl("f-contrat_id").value;
     const travaux = ficheService === "Travaux";
-    ficheEl("f-contrat_id-wrap").hidden = (travaux || !AO_TYPES_AVEC_CONTRAT.includes(type)) && !contratId;
-    ficheEl("f-contrat-warning").hidden = !(type === "Avenant" && !contratId && !travaux);
+    const exploitation = ficheService === "Exploitation";
+    ficheEl("f-contrat_id-wrap").hidden = !exploitation && (travaux || !AO_TYPES_AVEC_CONTRAT.includes(type)) && !contratId;
+    const warning = ficheEl("f-contrat-warning");
+    warning.hidden = !(!contratId && (exploitation || (type === "Avenant" && !travaux)));
+    warning.textContent = exploitation ? "Une demande doit être rattachée à un contrat." : "Un avenant doit être rattaché à un contrat.";
   }
 
   // Bloc "Contrathèque" de la fiche AO : contrat issu de cet AO (ou à créer
@@ -5204,6 +5248,11 @@
   function isAOTravaux(ao) {
     return (ao.service || []).includes("Travaux");
   }
+  // Demande client Exploitation (2026-11-27) : pas d'AO "commercial", pas
+  // de contrat à créer, toujours rattachée à un contrat existant.
+  function isAOExploitation(ao) {
+    return (ao.service || []).includes("Exploitation");
+  }
 
   // Service de l'AO ouvert dans la fiche (2026-11-13 : plus de champ, un
   // nouvel AO prend le service de l'onglet du pipeline, un AO existant
@@ -5214,14 +5263,35 @@
   // (ou déjà renseignées), champs "contrat" pour les autres.
   function updateAOServiceFields() {
     const travaux = ficheService === "Travaux";
+    const exploitation = ficheService === "Exploitation";
     ficheEl("f-exe-wrap").hidden = !travaux
       && !ficheEl("f-date_debut_exe").value && !ficheEl("f-date_fin_exe").value;
-    document.querySelectorAll("#ao-form .ao-commerce-only").forEach((el) => { el.hidden = travaux; });
+    document.querySelectorAll("#ao-form .ao-commerce-only").forEach((el) => { el.hidden = travaux || exploitation; });
+    document.querySelectorAll("#ao-form .ao-hide-exploitation").forEach((el) => { el.hidden = exploitation; });
+    document.querySelectorAll("#ao-form .ao-exploitation-only").forEach((el) => { el.hidden = !exploitation; });
+    updateAOSyndicField();
     updateAOContratField();
   }
 
+  // Demandeur d'une demande : d'abord les contacts du contrat (syndic, AMO),
+  // puis tous les autres.
+  function renderDemandeurOptions(selectedId) {
+    const el = ficheEl("f-demandeur_id");
+    const contrat = findContrat(ficheEl("f-contrat_id").value);
+    const entIds = contrat ? [contrat.syndic_id, contrat.amo_id].filter(Boolean) : [];
+    const byName = (a, b) => (a.nom || "").localeCompare(b.nom || "");
+    const proches = appData.contacts.filter((c) => c.entreprise_id && entIds.includes(c.entreprise_id)).sort(byName);
+    const autres = appData.contacts.filter((c) => !proches.includes(c)).sort(byName);
+    const opt = (c) => `<option value="${c.id}">${escapeHtml([c.nom || "(sans nom)", entrepriseNom(c.entreprise_id)].filter(Boolean).join(" — "))}</option>`;
+    el.innerHTML = `<option value="">— Aucun —</option>`
+      + (proches.length ? `<optgroup label="Contacts du contrat">${proches.map(opt).join("")}</optgroup>` : "")
+      + `<optgroup label="${proches.length ? "Autres contacts" : "Contacts"}">${autres.map(opt).join("")}</optgroup>`;
+    el.value = selectedId || "";
+  }
+
   function updateAOSyndicField() {
-    ficheEl("f-syndic_id-wrap").hidden = ficheEl("f-type_client").value !== SYNDIC_TYPE_CLIENT;
+    ficheEl("f-syndic_id-wrap").hidden = ficheService === "Exploitation"
+      || ficheEl("f-type_client").value !== SYNDIC_TYPE_CLIENT;
   }
 
   // "__new__" = l'option de création en cours : on garde la valeur connue.
@@ -5257,6 +5327,9 @@
       date_entree_etude: ficheEl("f-date_entree_etude").value || null,
       date_debut_exe: ficheEl("f-date_debut_exe").value || null,
       date_fin_exe: ficheEl("f-date_fin_exe").value || null,
+      date_demande: ficheEl("f-date_demande").value || null,
+      date_echeance: ficheEl("f-date_echeance").value || null,
+      demandeur_id: ficheEl("f-demandeur_id").value || null,
       resultat: ficheEl("f-resultat").value,
       motif_categorie: ficheEl("f-motif-categorie").value,
       motif: ficheEl("f-motif").value.trim(),
@@ -5309,6 +5382,10 @@
     set("date_entree_etude", () => { ficheEl("f-date_entree_etude").value = data.date_entree_etude || ""; });
     set("date_debut_exe", () => { ficheEl("f-date_debut_exe").value = data.date_debut_exe || ""; });
     set("date_fin_exe", () => { ficheEl("f-date_fin_exe").value = data.date_fin_exe || ""; });
+    set("date_demande", () => { ficheEl("f-date_demande").value = data.date_demande || ""; });
+    set("date_echeance", () => { ficheEl("f-date_echeance").value = data.date_echeance || ""; });
+    // Après contrat_id (les contacts du contrat passent en premier).
+    set("demandeur_id", () => renderDemandeurOptions(data.demandeur_id));
     updateAOServiceFields();
     set("resultat", () => { ficheEl("f-resultat").value = data.resultat || RESULTAT_OPTIONS[0]; });
     set("motif_categorie", () => { ficheEl("f-motif-categorie").value = data.motif_categorie || ""; });
@@ -5434,6 +5511,7 @@
     if (event.target.id === "f-type_client") updateAOSyndicField();
     // Contrat choisi : reprend son syndic / AMO si l'AO n'en a pas.
     if (event.target.id === "f-contrat_id") {
+      renderDemandeurOptions(ficheEl("f-demandeur_id").value);
       const c = findContrat(event.target.value);
       if (c && !ficheEl("f-syndic_id").value && c.syndic_id) {
         ficheEl("f-syndic_id").innerHTML = entrepriseSelectOptions(SYNDIC_ROLES, c.syndic_id);
@@ -5486,23 +5564,35 @@
   function openAOForm(ao, presetPhase, presetData = {}) {
     clearTimeout(aoSaveTimer);
     currentEditingAO = ao || null;
-    ficheDraftPhase = (!ao && presetPhase) || "a_venir";
+    const newService = (presetData.service && presetData.service[0]) || activePipelineService || "";
+    const data = ao || {
+      assigne_a: [currentProfile.display_name],
+      service: newService ? [newService] : [],
+      // Demande Exploitation : datée du jour, type par défaut "Réclamation".
+      ...(newService === "Exploitation" ? { date_demande: localDateKey(new Date()), type: DEMANDE_TYPE_OPTIONS[0] } : {}),
+      ...presetData,
+    };
+    // Le service décide des listes (types, résultats) avant de remplir la fiche.
+    const svc = (data.service && data.service[0]) || "";
+    const exploitation = svc === "Exploitation";
+    ficheDraftPhase = (!ao && presetPhase) || (exploitation ? "demande_nouvelle" : "a_venir");
 
     populateSelect(ficheEl("f-type_client"), TYPE_CLIENT_OPTIONS);
     populateSelect(ficheEl("f-priorite"), AO_PRIORITE_OPTIONS, "— Non définie —");
-    populateSelect(ficheEl("f-type"), TYPE_AO_OPTIONS);
-    populateSelect(ficheEl("f-resultat"), RESULTAT_OPTIONS);
+    // Une valeur hors liste (ex. ancien type) reste proposée pour ne pas être
+    // effacée par l'enregistrement automatique.
+    const typeOptions = exploitation ? DEMANDE_TYPE_OPTIONS : TYPE_AO_OPTIONS;
+    populateSelect(ficheEl("f-type"), data.type && !typeOptions.includes(data.type) ? [...typeOptions, data.type] : typeOptions);
+    const resultatOptions = exploitation ? DEMANDE_RESULTAT_OPTIONS : RESULTAT_OPTIONS;
+    populateSelect(ficheEl("f-resultat"), data.resultat && !resultatOptions.includes(data.resultat) ? [...resultatOptions, data.resultat] : resultatOptions);
     populateSelect(ficheEl("f-motif-categorie"), MOTIF_OPTIONS, "— Aucun —");
-
-    const data = ao || {
-      assigne_a: [currentProfile.display_name],
-      service: activePipelineService ? [activePipelineService] : [],
-      ...presetData,
-    };
     writeAOForm(data);
     aoSaved = readAOForm();
 
-    ficheEl("ao-modal-title").textContent = ao ? aoFicheKicker(ao) : ["Nouvel AO", ficheService].filter(Boolean).join(" · ");
+    ficheEl("ao-modal-title").textContent = ao ? aoFicheKicker(ao)
+      : [exploitation ? "Nouvelle demande" : "Nouvel AO", ficheService].filter(Boolean).join(" · ");
+    ficheEl("ao-create-submit").textContent = exploitation ? "Créer la demande" : "Créer l'AO";
+    ficheEl("f-nom_projet").placeholder = exploitation ? "Objet de la demande" : "Nom du projet";
     ficheEl("ao-form-delete").hidden = !ao;
     ficheEl("ao-create-footer").hidden = !!ao;
     ficheEl("ao-taches-section").hidden = !ao;
@@ -5564,7 +5654,12 @@
       ficheEl("f-nom_projet").focus();
       return;
     }
-    if (values.type === "Avenant" && !values.contrat_id && !isAOTravaux(values)) {
+    if (isAOExploitation(values) && !values.contrat_id) {
+      setAOSaveStatus("Choisis le contrat de la demande", true);
+      ficheEl("f-contrat_id").focus();
+      return;
+    }
+    if (values.type === "Avenant" && !values.contrat_id && !isAOTravaux(values) && !isAOExploitation(values)) {
       setAOSaveStatus("Choisis le contrat de l'avenant", true);
       ficheEl("f-contrat_id").focus();
       return;
@@ -6960,9 +7055,11 @@
   // (2026-11-12 : plus de lien direct contact <-> AO, tout passe par
   // l'entreprise).
   function renderAOContactsSection(ao) {
+    // Demande Exploitation : contacts des entreprises de son contrat.
+    const src = isAOExploitation(ao) ? (findContrat(ao.contrat_id) || {}) : ao;
     const groups = [
-      { id: ao.syndic_id, label: "Syndic" },
-      { id: ao.amo_id, label: "AMO / BE" },
+      { id: src.syndic_id, label: "Syndic" },
+      { id: src.amo_id, label: "AMO / BE" },
     ].filter((g) => g.id && findEntreprise(g.id));
     const listEl = document.getElementById("ao-contacts-list");
     listEl.innerHTML = groups.length
@@ -8726,7 +8823,8 @@
   }
 
   function renderReportingTabs() {
-    const tabs = [...availablePipelineServices(), ...(myServices().includes("Exploitation") ? ["Exploitation"] : [])];
+    const tabs = [...availablePipelineServices().filter((s) => AO_SERVICES.includes(s)),
+      ...(myServices().includes("Exploitation") ? ["Exploitation"] : [])];
     if (!tabs.includes(reportingTab)) reportingTab = tabs[0];
     const wrap = document.getElementById("reporting-tabs");
     wrap.innerHTML = tabs.map((t) => `

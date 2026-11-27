@@ -254,6 +254,11 @@ create table public.aos (
   -- d'exécution, affichée dans le plan de charge sur la ligne de l'AO.
   date_debut_exe date,
   date_fin_exe date,
+  -- Exploitation (2026-11-27, migrate_exploitation.sql) : une demande client
+  -- est une ligne aos avec service = {Exploitation}, rattachée à un contrat.
+  date_demande date,
+  date_echeance date,
+  demandeur_id text references public.contacts (id) on delete set null,
   lieu text not null default '',
   notes text not null default '',
   fichiers text[] not null default '{}',
@@ -622,6 +627,7 @@ begin
         id, nom_projet, type_client, priorite, syndic_id, amo_id, contrat_id, assigne_a, phase, type, type_marche, service,
         valeur_estimee, amo, concurrence, date_remise, date_visite, date_prise_effet, duree_contrat_mois,
         date_entree_etude, date_debut_exe, date_fin_exe,
+        date_demande, date_echeance, demandeur_id,
         lieu, notes, fichiers, resultat, motif_categorie, motif, rappel,
         contacts_lies, taches_liees, last_modified, modified_by
       ) values (
@@ -641,6 +647,8 @@ begin
         nullif(row_data->>'duree_contrat_mois', '')::integer,
         nullif(row_data->>'date_entree_etude', '')::date,
         nullif(row_data->>'date_debut_exe', '')::date, nullif(row_data->>'date_fin_exe', '')::date,
+        nullif(row_data->>'date_demande', '')::date, nullif(row_data->>'date_echeance', '')::date,
+        nullif(row_data->>'demandeur_id', ''),
         coalesce(row_data->>'lieu', ''), coalesce(row_data->>'notes', ''),
         coalesce((select array(select jsonb_array_elements_text(row_data->'fichiers'))), '{}'),
         coalesce(row_data->>'resultat', 'En cours'), coalesce(row_data->>'motif_categorie', ''),
@@ -672,6 +680,9 @@ begin
         date_entree_etude = nullif(row_data->>'date_entree_etude', '')::date,
         date_debut_exe = nullif(row_data->>'date_debut_exe', '')::date,
         date_fin_exe = nullif(row_data->>'date_fin_exe', '')::date,
+        date_demande = nullif(row_data->>'date_demande', '')::date,
+        date_echeance = nullif(row_data->>'date_echeance', '')::date,
+        demandeur_id = nullif(row_data->>'demandeur_id', ''),
         lieu = coalesce(row_data->>'lieu', ''),
         notes = coalesce(row_data->>'notes', ''),
         fichiers = coalesce((select array(select jsonb_array_elements_text(row_data->'fichiers'))), '{}'),

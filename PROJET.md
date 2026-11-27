@@ -529,8 +529,29 @@ Deux axes séparés : le **rôle** (ce qu'on a le droit de faire) et le
   = 'Visiteur' where id = (select id from auth.users where email = '…');`.
   Ne jamais mettre de mot de passe dans le dépôt (public).
 
-Étapes suivantes prévues : service **Exploitation** (pipeline de demandes
-client rattachées à un contrat, sans plan de charge), puis passerelle entre
+### 9 ter. Service Exploitation (2026-11-27, `supabase/migrate_exploitation.sql`)
+
+Une **demande client** est une ligne `aos` avec `service = {Exploitation}`
+(même mécanique que les AO : fiche, tâches liées, assignés, droits par
+service), toujours **rattachée à un contrat** de la contrathèque
+(`contrat_id`, création bloquée sans).
+- Colonnes : Nouvelle demande → En cours → En attente (client / interne) →
+  Traitée / Sans suite (ids `demande_*`, `EXPLOITATION_PHASES`). Les deux
+  dernières sont repliables et donnent les résultats propres « Traitée » /
+  « Sans suite » : une demande ne compte jamais comme AO gagné / perdu.
+- Types (`aos.type`, `DEMANDE_TYPE_OPTIONS`) : Réclamation, Dépannage /
+  Intervention, Demande de devis, Question contractuelle, Autre.
+- Champs : `date_demande` (du jour par défaut), `date_echeance` (souhaitée,
+  pilote le badge de jours restants), `demandeur_id` (contact ; ceux des
+  entreprises du contrat proposés en premier). Masqués : type de client,
+  syndic, valeur, AMO, concurrence, prestations, dates d'AO, résultat.
+  Contacts de la fiche = ceux du syndic / AMO du contrat.
+- Pas de plan de charge ni d'onglet KPI d'AO (Reporting : onglet
+  Exploitation = portefeuille de contrats). Les AO sans service
+  n'apparaissent pas dans le pipeline Exploitation.
+- Membres Exploitation : `profiles.service = {Exploitation}`.
+
+Étape suivante prévue : passerelle entre
 services (demande d'aide Exploitation → Travaux / Commerce, notification,
 acceptation, création d'une tuile, ex. un avenant).
 
