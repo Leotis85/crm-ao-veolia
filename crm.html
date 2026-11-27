@@ -1092,6 +1092,35 @@
     gap: 12px;
     margin-bottom: 12px;
   }
+  /* Sans min-width: 0, un <select> aux options longues élargit sa colonne
+     et sort du formulaire. */
+  .form-grid > * { min-width: 0; }
+  .form-grid select { max-width: 100%; }
+
+  /* Recherche d'AO (formulaire de tâche, 2026-11-27). */
+  .ao-picker { position: relative; display: flex; flex-direction: column; gap: 4px; }
+  .ao-picker .form-field-label { font: inherit; color: inherit; }
+  .ao-picker-input { position: relative; }
+  .ao-picker-input input { width: 100%; padding-right: 28px; text-overflow: ellipsis; }
+  .ao-picker-clear {
+    position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+    border: none; background: none; cursor: pointer; color: var(--color-text-muted); padding: 2px 6px;
+  }
+  .ao-picker-clear:hover { color: var(--color-danger); }
+  .ao-picker-clear[hidden], .ao-picker-list[hidden], #f-t-notes-wrap[hidden] { display: none; }
+  .ao-picker-list {
+    position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px;
+    max-height: 280px; overflow-y: auto; z-index: 60;
+    background: var(--color-surface); border: 1px solid var(--color-border);
+    border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  }
+  .ao-picker-item { padding: 7px 10px; cursor: pointer; border-bottom: 1px solid var(--color-border); }
+  .ao-picker-item:last-child { border-bottom: none; }
+  .ao-picker-item:hover, .ao-picker-item.active { background: var(--color-bg); }
+  .ao-picker-item-title { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+  .ao-picker-item-sub { font-size: 12px; color: var(--color-text-muted); }
+  .ao-picker-empty { padding: 8px 10px; font-size: 13px; color: var(--color-text-muted); }
+  #filter-tache-ao { max-width: 260px; }
 
   .fiche-form label, .fiche-form .block,
   #contact-form .block, #contact-form .form-grid > label {
@@ -2661,9 +2690,15 @@
         <label>Tâche
           <input type="text" id="f-t-tache" required>
         </label>
-        <label>AO lié
-          <select id="f-t-ao_lie"></select>
-        </label>
+        <div class="form-field ao-picker" id="f-t-ao-picker">
+          <span class="form-field-label">AO lié</span>
+          <input type="hidden" id="f-t-ao_lie">
+          <div class="ao-picker-input">
+            <input type="text" id="f-t-ao-search" placeholder="Rechercher un AO (nom, lieu, syndic…)" autocomplete="off">
+            <button type="button" class="ao-picker-clear" id="f-t-ao-clear" title="Retirer l'AO" hidden>✕</button>
+          </div>
+          <div class="ao-picker-list" id="f-t-ao-list" hidden></div>
+        </div>
         <label>Priorité
           <select id="f-t-priorite"></select>
         </label>
@@ -2690,7 +2725,9 @@
         <button type="button" class="btn-secondary btn-small" id="f-t-sous-tache-add">+ Ajouter une sous-tâche</button>
       </fieldset>
 
-      <label class="block">Notes
+      <!-- Notes retirées le 2026-11-27 (peu utilisées) : le champ ne s'affiche
+           plus que pour une tâche qui en a déjà, pour ne rien perdre. -->
+      <label class="block" id="f-t-notes-wrap" hidden>Notes
         <textarea id="f-t-notes" rows="3"></textarea>
       </label>
 
@@ -3758,6 +3795,7 @@
   function createAO(partial = {}) {
     const ao = stamp({
       id: generateId(),
+      created_at: new Date().toISOString(),
       nom_projet: "",
       type_client: "Habitat",
       priorite: "",
@@ -3878,6 +3916,10 @@
   function normalizeData(data) {
     data.aos = data.aos.map((ao) => {
       const normalized = normalizeRecord(ao, createAO);
+      // Pas de date de création (avant migrate_ao_created_at.sql, anciens
+      // exports) : la dernière modification en tient lieu, sinon tous les
+      // AO prendraient "maintenant" et le tri n'aurait plus de sens.
+      if (!ao.created_at) normalized.created_at = ao.last_modified || "";
       // Ancien export JSON (valeur en k€, avant migrate_valeur_euros.sql) :
       // seulement si la clé valeur_estimee est absente, pour ne jamais
       // ressusciter une valeur effacée volontairement.
@@ -5597,7 +5639,6 @@
       meta.push(`<span class="todo-meta-assignes" title="Assignée à : ${escapeHtml((tache.assigne_a || []).join(", "))}">👥 ${avecMoi ? "avec " : ""}${escapeHtml(autres.join(", "))}</span>`);
     }
     if (sousTaches.length) meta.push(`<span>☑ ${nbFaites}/${sousTaches.length}</span>`);
-    if (tache.notes) meta.push(`<span title="${escapeHtml(tache.notes)}">📝</span>`);
 
     const subtasksHtml = options.withSubtasks ? `
       <div class="todo-subtasks">
@@ -5746,7 +5787,7 @@
 
     const aoSel = document.getElementById("filter-tache-ao");
     aoSel.innerHTML = `<option value="">Tous les AO</option>` +
-      appData.aos.map((a) => `<option value="${a.id}">${escapeHtml(a.nom_projet || "(sans nom)")}</option>`).join("");
+      aosPlusRecents().map((a) => `<option value="${a.id}">${escapeHtml(a.nom_projet || "(sans nom)")}</option>`).join("");
     aoSel.value = todoFilters.ao;
   }
 
@@ -6220,21 +6261,127 @@
   // --- Formulaire Tâche (création / édition) ---
 
 
+  // --- Recherche d'AO du formulaire de tâche (2026-11-27) ---
+  // Remplace la liste déroulante (qui débordait du formulaire avec les noms
+  // longs et ne permettait pas de chercher). Plus récents d'abord ; chaque
+  // mot tapé doit se retrouver quelque part (nom, lieu, syndic, AMO, type de
+  // client, service, phase), sans tenir compte des accents.
+  const AO_PICKER_MAX = 50;
+
+  function aosPlusRecents() {
+    return [...appData.aos].sort((a, b) =>
+      (b.created_at || b.last_modified || "").localeCompare(a.created_at || a.last_modified || ""));
+  }
+
+  function aoPickerSub(ao) {
+    const service = (ao.service || [])[0];
+    return [service, phaseLabel(ao.phase, service), ao.lieu, entrepriseNom(ao.syndic_id)].filter(Boolean).join(" · ");
+  }
+
+  function aoPickerHaystack(ao) {
+    return normalizeSearchText([
+      ao.nom_projet, ao.lieu, ao.type_client, (ao.service || []).join(" "), ao.type,
+      phaseLabel(ao.phase, (ao.service || [])[0]), entrepriseNom(ao.syndic_id), entrepriseNom(ao.amo_id),
+    ].join(" "));
+  }
+
+  let aoPickerActive = -1;
+  let aoPickerResults = [];
+
+  function setTacheAO(id) {
+    const ao = id ? appData.aos.find((a) => a.id === id) : null;
+    document.getElementById("f-t-ao_lie").value = ao ? ao.id : "";
+    document.getElementById("f-t-ao-search").value = ao ? (ao.nom_projet || "(sans nom)") : "";
+    document.getElementById("f-t-ao-search").title = ao ? (ao.nom_projet || "") : "";
+    document.getElementById("f-t-ao-clear").hidden = !ao;
+    closeAOPicker();
+  }
+
+  function renderAOPicker() {
+    const input = document.getElementById("f-t-ao-search");
+    const listEl = document.getElementById("f-t-ao-list");
+    const selected = appData.aos.find((a) => a.id === document.getElementById("f-t-ao_lie").value);
+    // Champ qui affiche l'AO déjà choisi : on propose toute la liste.
+    const query = selected && input.value === (selected.nom_projet || "(sans nom)") ? "" : input.value;
+    const words = normalizeSearchText(query).split(/\s+/).filter(Boolean);
+    const matches = aosPlusRecents().filter((ao) => {
+      if (!words.length) return true;
+      const hay = aoPickerHaystack(ao);
+      return words.every((w) => hay.includes(w));
+    });
+    aoPickerResults = matches.slice(0, AO_PICKER_MAX);
+    if (aoPickerActive >= aoPickerResults.length) aoPickerActive = aoPickerResults.length - 1;
+    listEl.innerHTML = aoPickerResults.length
+      ? aoPickerResults.map((ao, i) => `
+          <div class="ao-picker-item${i === aoPickerActive ? " active" : ""}" data-id="${ao.id}">
+            <div class="ao-picker-item-title">${escapeHtml(ao.nom_projet || "(sans nom)")}</div>
+            ${aoPickerSub(ao) ? `<div class="ao-picker-item-sub">${escapeHtml(aoPickerSub(ao))}</div>` : ""}
+          </div>
+        `).join("") + (matches.length > AO_PICKER_MAX
+          ? `<div class="ao-picker-empty">${matches.length - AO_PICKER_MAX} autre(s) : précise la recherche.</div>` : "")
+      : `<div class="ao-picker-empty">Aucun AO ne correspond.</div>`;
+    listEl.hidden = false;
+    // mousedown (et pas click) : passe avant le blur du champ.
+    listEl.querySelectorAll(".ao-picker-item").forEach((row) => {
+      row.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        setTacheAO(row.dataset.id);
+      });
+    });
+    const active = listEl.querySelector(".ao-picker-item.active");
+    if (active) active.scrollIntoView({ block: "nearest" });
+  }
+
+  function closeAOPicker() {
+    document.getElementById("f-t-ao-list").hidden = true;
+    aoPickerActive = -1;
+  }
+
+  (function wireAOPicker() {
+    const input = document.getElementById("f-t-ao-search");
+    input.addEventListener("focus", () => { input.select(); aoPickerActive = -1; renderAOPicker(); });
+    input.addEventListener("input", () => { aoPickerActive = 0; renderAOPicker(); });
+    input.addEventListener("keydown", (event) => {
+      const open = !document.getElementById("f-t-ao-list").hidden;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!open) { renderAOPicker(); return; }
+        const n = aoPickerResults.length;
+        if (!n) return;
+        aoPickerActive = event.key === "ArrowDown" ? (aoPickerActive + 1) % n : (aoPickerActive - 1 + n) % n;
+        renderAOPicker();
+      } else if (event.key === "Enter") {
+        // Entrée choisit l'AO surligné au lieu d'envoyer le formulaire.
+        if (open) {
+          event.preventDefault();
+          if (aoPickerResults[aoPickerActive]) setTacheAO(aoPickerResults[aoPickerActive].id);
+        }
+      } else if (event.key === "Escape" && open) {
+        event.preventDefault();
+        event.stopPropagation();
+        setTacheAO(document.getElementById("f-t-ao_lie").value);
+      }
+    });
+    // En sortant du champ sans choisir : on revient à l'AO déjà lié (un
+    // texte tapé à moitié ne doit pas délier l'AO en silence).
+    input.addEventListener("blur", () => setTacheAO(document.getElementById("f-t-ao_lie").value));
+    document.getElementById("f-t-ao-clear").addEventListener("click", () => {
+      setTacheAO("");
+      input.focus();
+    });
+  })();
+
   function openTacheForm(tache, presetAoId) {
     currentEditingTache = tache || null;
     document.getElementById("tache-modal-title").textContent = tache ? "Modifier la tâche" : "Nouvelle tâche";
     document.getElementById("tache-form-delete").hidden = !tache;
-
-    const aoSelect = document.getElementById("f-t-ao_lie");
-    aoSelect.innerHTML = `<option value="">Aucun</option>` +
-      appData.aos.map((a) => `<option value="${a.id}">${escapeHtml(a.nom_projet || "(sans nom)")}</option>`).join("");
 
     populateSelect(document.getElementById("f-t-priorite"), PRIORITE_OPTIONS);
 
 
     const data = tache || {};
     document.getElementById("f-t-tache").value = data.tache || "";
-    aoSelect.value = data.ao_lie || presetAoId || "";
+    setTacheAO(data.ao_lie || presetAoId || "");
     document.getElementById("f-t-fait").checked = isTacheDone(data);
     renderAssigneCheckboxes(
       document.getElementById("f-t-assigne_a"),
@@ -6246,6 +6393,7 @@
     formSousTaches = (data.sous_taches || []).map((st) => ({ ...st }));
     renderFormSousTaches();
     document.getElementById("f-t-notes").value = data.notes || "";
+    document.getElementById("f-t-notes-wrap").hidden = !data.notes;
 
     document.getElementById("tache-modal-overlay").hidden = false;
   }

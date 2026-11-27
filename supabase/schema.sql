@@ -194,6 +194,9 @@ create table public.aos (
   -- PROJET.md) : pas d'historique fiable pour les AO déjà avancés avant
   -- l'ajout de ce champ.
   date_entree_etude date,
+  -- Date de création (2026-11-27, migrate_ao_created_at.sql) : tri "plus
+  -- récents d'abord" de la recherche d'AO. Jamais écrite par save_crm_data.
+  created_at timestamptz not null default now(),
   -- Travaux (2026-11-13, migrate_dates_execution.sql) : période
   -- d'exécution, affichée dans le plan de charge sur la ligne de l'AO.
   date_debut_exe date,

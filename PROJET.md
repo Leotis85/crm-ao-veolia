@@ -103,6 +103,7 @@ Repris du Pipeline Notion existant, enrichi.
 | `date_prise_effet` | date | prise d'effet du contrat |
 | `duree_contrat_mois` | nombre | ajouté le 2026-11-12 (`supabase/migrate_ao_contrat.sql`) : durée du futur contrat, reprise comme durée du contrat créé quand l'AO est gagné |
 | `date_entree_etude` | date | ajouté le 2026-10-07 : posée automatiquement à la première sortie de la phase "A venir", reste modifiable à la main. Alimente le plan de charge (§10) |
+| `created_at` | date-heure | ajouté le 2026-11-27 (`supabase/migrate_ao_created_at.sql`, existant = date de dernière modification) : posée par la base à la création, sert au tri « plus récents d'abord » de la recherche d'AO |
 | `lieu` | texte | localisation |
 | `notes` | texte long | |
 | `fichiers` | liste de liens | liens vers livrables (résumé de lecture, mémoire technique…) |
@@ -154,7 +155,7 @@ Repris du Todo Notion existant, enrichi.
 | `echeance` | date | date de fin / échéance (seule date utilisée pour le tri, les rappels et les autres écrans si `date_debut` est vide) |
 | `assigne_a` | multi-personnes | modifié le 2026-09-29 : tableau, pas un texte simple. Le 2026-11-11 (refonte ToDo) il avait été masqué ; **réintroduit le 2026-11-12** : cases « Assigné à » dans le formulaire (soi-même coché par défaut), pour assigner une tâche à quelqu'un d'autre (ex. le directeur qui assigne des tâches sur un AO). Au moins une personne obligatoire ; hors admin, se décocher demande confirmation (on perd l'accès, RLS §9) |
 | `priorite` | liste | Normale, Haute (= flag rouge / critique) |
-| `notes` | texte | |
+| `notes` | texte | retiré du formulaire le 2026-11-27 (peu utilisé) : le champ ne s'affiche plus que pour une tâche qui a déjà des notes ; colonne conservée |
 | `rappel` | rappel | date + déclenchement (voir §4.4) |
 | `sous_taches` | liste | ajouté le 2026-11-11 (`supabase/migrate_sous_taches.sql`) : `[{id, texte, fait}]`, simples lignes à cocher portées par la tâche |
 | `ao_lie` | relation | vers l'AO parent |
@@ -337,6 +338,13 @@ Aujourd'hui / Demain / 7 prochains jours / Plus tard / Sans échéance, puis
 Terminées), case à cocher seule, sous-tâches ajoutables directement dans la
 liste, champ d'ajout rapide (titre + échéance). Bouton pour basculer en vue
 **Calendrier** (le calendrier mensuel existant). Plus de statut.
+
+Formulaire de tâche (2026-11-27) : le champ « AO lié » est une **recherche**
+(plus une liste déroulante, qui débordait du formulaire) : AO les plus
+récents d'abord (`created_at`), chaque mot tapé doit se retrouver dans le
+nom, le lieu, le syndic, l'AMO, le type de client, le service ou la phase,
+sans accents ; flèches + Entrée au clavier, ✕ pour délier. Le filtre AO de
+la ToDo suit le même ordre.
 
 Tâches assignables (réintroduit le 2026-11-12) : filtre « Mes tâches »
 (défaut, = celles où je suis dans `assigne_a`, y compris celles qu'on m'a
