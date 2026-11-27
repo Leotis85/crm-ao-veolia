@@ -497,6 +497,43 @@ Postgres, `supabase/schema.sql`), pas seulement côté interface.
 
 ---
 
+### 9 bis. Refonte des rôles (2026-11-27, `supabase/migrate_roles.sql`)
+
+Deux axes séparés : le **rôle** (ce qu'on a le droit de faire) et le
+**service** (ce qui nous concerne : Commerce, Travaux, bientôt Exploitation).
+
+| Rôle | Voit | Écrit |
+|---|---|---|
+| `admin` (Mathis) | tout + gestion des comptes | oui |
+| `direction` (Aingel) | tout, tous services | oui |
+| `membre` (ex `user`) | son ou ses services (`profiles.service`) | ce qu'il voit |
+| `visiteur` (autres agences Veolia) | tout, sauf tâches personnelles | **non** |
+
+- **Lecture seule imposée côté serveur** : `can_write()` dans toutes les
+  policies d'écriture, et `save_crm_data` lève une erreur pour un visiteur.
+  L'interface masque en plus boutons, glisser-déposer et champs (classe
+  `body.read-only`, bandeau jaune), et `mutateData` refuse d'écrire.
+- **Tâches** : plus de passe-droit admin. Chacun voit ses tâches et celles
+  des AO qu'il voit ; les tâches personnelles (sans AO) des autres restent
+  privées, direction et admin compris. Les visiteurs n'ont pas d'écran ToDo.
+- **Écrans** : plan de charge seulement pour qui a Commerce ou Travaux
+  (ou voit tout) ; onglet Reporting « Exploitation » pour le service
+  Exploitation (ou qui voit tout) ; Contrathèque, Contacts : tout le monde.
+  Contacts, entreprises et contrats restent communs à tous.
+- **« Voir comme… »** (admin, menu de l'en-tête) : aperçu Direction /
+  Visiteur / membre d'un service, données filtrées comme le ferait le
+  serveur, toujours en lecture seule (tes droits réels ne changent pas).
+- Les visiteurs n'apparaissent pas dans les listes d'assignés.
+- Créer un visiteur : Authentication → Add user (cocher « Auto Confirm
+  User »), puis `update public.profiles set role = 'visiteur', display_name
+  = 'Visiteur' where id = (select id from auth.users where email = '…');`.
+  Ne jamais mettre de mot de passe dans le dépôt (public).
+
+Étapes suivantes prévues : service **Exploitation** (pipeline de demandes
+client rattachées à un contrat, sans plan de charge), puis passerelle entre
+services (demande d'aide Exploitation → Travaux / Commerce, notification,
+acceptation, création d'une tuile, ex. un avenant).
+
 ## 10. Plan de charge (ajouté le 2026-10-07)
 
 Nouvel écran "Plan de charge" (nav principale) : un Gantt horizontal par

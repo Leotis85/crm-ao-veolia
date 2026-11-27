@@ -33,14 +33,15 @@ create extension if not exists pgcrypto;
 -- 1. Profils utilisateurs
 --
 -- Un profil par compte Auth Supabase. Créé automatiquement à l'inscription
--- (trigger plus bas) avec role='user' et service='{}' ; à compléter ensuite
+-- (trigger plus bas) avec role='membre' et service='{}' ; à compléter ensuite
 -- par l'admin depuis le Table Editor (role, service, display_name).
 -- ---------------------------------------------------------------------------
 
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text not null default '',
-  role text not null default 'user' check (role in ('admin', 'user')),
+  role text not null default 'membre'
+    constraint profiles_role_check check (role in ('admin', 'direction', 'membre', 'visiteur')),
   service text[] not null default '{}',
   created_at timestamptz not null default now()
 );
@@ -61,6 +62,45 @@ as $$
   );
 $$;
 
+-- Rôles (2026-11-27, migrate_roles.sql) :
+--   admin     : voit tout, écrit partout, gère les comptes (Mathis)
+--   direction : voit tout, écrit partout (Aingel)
+--   membre    : voit son ou ses services (profiles.service), écrit ce qu'il voit
+--   visiteur  : voit tout, n'écrit RIEN (accès de démonstration, autres agences)
+-- Les tâches sans AO restent personnelles pour tout le monde (admin compris).
+create or replace function public.current_app_role()
+returns text
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select coalesce((select role from public.profiles where id = auth.uid()), '');
+$$;
+
+-- Voit les données de tous les services.
+create or replace function public.can_see_all()
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select public.current_app_role() in ('admin', 'direction', 'visiteur');
+$$;
+
+-- A le droit d'écrire (tout sauf visiteur ; un compte sans profil non plus).
+create or replace function public.can_write()
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select public.current_app_role() in ('admin', 'direction', 'membre');
+$$;
+
+
 -- Création auto du profil à l'inscription d'un utilisateur (Dashboard >
 -- Authentication > Add user). display_name par défaut = partie locale de
 -- l'email ; à corriger ensuite manuellement si besoin.
@@ -72,7 +112,7 @@ set search_path = public
 as $$
 begin
   insert into public.profiles (id, display_name, role, service)
-  values (new.id, split_part(new.email, '@', 1), 'user', '{}');
+  values (new.id, split_part(new.email, '@', 1), 'membre', '{}');
   return new;
 end;
 $$;
@@ -140,10 +180,23 @@ create table public.entreprises (
 
 alter table public.entreprises enable row level security;
 
-create policy entreprises_all on public.entreprises
-  for all to authenticated
-  using (true)
-  with check (true);
+-- Lecture par tous, écriture réservée à can_write() (pas les visiteurs).
+create policy entreprises_select on public.entreprises
+  for select to authenticated
+  using (true);
+
+create policy entreprises_insert on public.entreprises
+  for insert to authenticated
+  with check (public.can_write());
+
+create policy entreprises_update on public.entreprises
+  for update to authenticated
+  using (public.can_write())
+  with check (public.can_write());
+
+create policy entreprises_delete on public.entreprises
+  for delete to authenticated
+  using (public.can_write());
 
 -- ---------------------------------------------------------------------------
 -- 2. AO (appels d'offres) — PROJET.md §4.1
@@ -225,7 +278,7 @@ stable
 set search_path = public
 as $$
   select
-    public.is_admin()
+    public.can_see_all()
     or ao_service is null
     or array_length(ao_service, 1) is null
     or ao_service && coalesce(
@@ -242,16 +295,16 @@ create policy aos_select on public.aos
 
 create policy aos_insert on public.aos
   for insert to authenticated
-  with check (true);
+  with check (public.can_write());
 
 create policy aos_update on public.aos
   for update to authenticated
-  using (public.ao_visible(service))
-  with check (public.ao_visible(service));
+  using (public.can_write() and public.ao_visible(service))
+  with check (public.can_write() and public.ao_visible(service));
 
 create policy aos_delete on public.aos
   for delete to authenticated
-  using (public.ao_visible(service));
+  using (public.can_write() and public.ao_visible(service));
 
 -- ---------------------------------------------------------------------------
 -- 3. Tâches — PROJET.md §4.2 (personnelles : visibles par leur assigné + admin)
@@ -277,7 +330,7 @@ create table public.taches (
   modified_by text not null default ''
 );
 
--- Une tâche est visible par l'admin, par ses assignés, et (depuis
+-- Une tâche est visible par ses assignés, et (depuis
 -- migrate_taches_par_ao.sql, 2026-11-12) par toute personne qui voit l'AO
 -- auquel elle est liée : on retrouve toutes les tâches d'un projet sur sa
 -- fiche, assignées à quelqu'un d'autre ou à personne. Une tâche sans AO
@@ -289,9 +342,11 @@ security definer
 stable
 set search_path = public
 as $$
+  -- Depuis migrate_roles.sql (2026-11-27), plus de passe-droit admin : la
+  -- direction / l'admin voient les tâches des AO (via ao_visible), pas les
+  -- tâches personnelles des autres.
   select
-    public.is_admin()
-    or coalesce(
+    coalesce(
       (select display_name from public.profiles where id = auth.uid()),
       ''
     ) = any(t_assigne_a)
@@ -309,16 +364,16 @@ create policy taches_select on public.taches
 
 create policy taches_insert on public.taches
   for insert to authenticated
-  with check (true);
+  with check (public.can_write());
 
 create policy taches_update on public.taches
   for update to authenticated
-  using (public.tache_visible(assigne_a, ao_lie))
-  with check (public.tache_visible(assigne_a, ao_lie));
+  using (public.can_write() and public.tache_visible(assigne_a, ao_lie))
+  with check (public.can_write() and public.tache_visible(assigne_a, ao_lie));
 
 create policy taches_delete on public.taches
   for delete to authenticated
-  using (public.tache_visible(assigne_a, ao_lie));
+  using (public.can_write() and public.tache_visible(assigne_a, ao_lie));
 
 -- ---------------------------------------------------------------------------
 -- 4. Contacts — PROJET.md §4.3 (aucun filtrage, visibles par tous)
@@ -347,10 +402,23 @@ create table public.contacts (
 
 alter table public.contacts enable row level security;
 
-create policy contacts_all on public.contacts
-  for all to authenticated
-  using (true)
-  with check (true);
+-- Lecture par tous, écriture réservée à can_write() (pas les visiteurs).
+create policy contacts_select on public.contacts
+  for select to authenticated
+  using (true);
+
+create policy contacts_insert on public.contacts
+  for insert to authenticated
+  with check (public.can_write());
+
+create policy contacts_update on public.contacts
+  for update to authenticated
+  using (public.can_write())
+  with check (public.can_write());
+
+create policy contacts_delete on public.contacts
+  for delete to authenticated
+  using (public.can_write());
 
 -- ---------------------------------------------------------------------------
 -- 4 bis. Contrathèque (2026-11-12, migrate_contrats.sql) — un contrat par
@@ -390,10 +458,23 @@ create table public.contrats (
 
 alter table public.contrats enable row level security;
 
-create policy contrats_all on public.contrats
-  for all to authenticated
-  using (true)
-  with check (true);
+-- Lecture par tous, écriture réservée à can_write() (pas les visiteurs).
+create policy contrats_select on public.contrats
+  for select to authenticated
+  using (true);
+
+create policy contrats_insert on public.contrats
+  for insert to authenticated
+  with check (public.can_write());
+
+create policy contrats_update on public.contrats
+  for update to authenticated
+  using (public.can_write())
+  with check (public.can_write());
+
+create policy contrats_delete on public.contrats
+  for delete to authenticated
+  using (public.can_write());
 
 -- Contrat auquel se rattache un AO de type Avenant / Renouvellement
 -- (2026-11-12, migrate_ao_contrat.sql). Ajouté ici (et pas dans la table
@@ -477,6 +558,14 @@ declare
   affected int;
   table_name text;
 begin
+  -- Visiteur (ou compte sans profil) : lecture seule, aucune écriture
+  -- (2026-11-27, migrate_roles.sql). Contrôle côté serveur, l'interface
+  -- masque en plus les boutons.
+  if not public.can_write() then
+    raise exception 'Accès en lecture seule : modification refusée.'
+      using errcode = '42501';
+  end if;
+
   select display_name into caller_name from public.profiles where id = auth.uid();
   caller_name := coalesce(caller_name, '');
 
@@ -853,10 +942,10 @@ alter publication supabase_realtime add table public.contrats;
 -- (le trigger handle_new_user() ne se déclenche qu'à la création d'un
 -- nouveau compte, pas rétroactivement sur les comptes existants). Après ce
 -- script, retourner dans Table Editor > profiles pour repasser `role` en
--- 'admin' sur ta propre ligne (réinitialisé à 'user' par défaut).
+-- 'admin' sur ta propre ligne (réinitialisé à 'membre' par défaut).
 -- ---------------------------------------------------------------------------
 
 insert into public.profiles (id, display_name, role, service)
-select id, split_part(email, '@', 1), 'user', '{}'
+select id, split_part(email, '@', 1), 'membre', '{}'
 from auth.users
 on conflict (id) do nothing;

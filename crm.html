@@ -270,6 +270,40 @@
     border-left: 1px solid var(--color-border);
   }
 
+  /* --- Rôles (2026-11-27) : lecture seule (visiteur, ou aperçu "Voir comme") --- */
+  #view-as { font-size: 12px; padding: 4px 8px; max-width: 190px; }
+  #view-as[hidden], .readonly-banner[hidden] { display: none; }
+  .readonly-banner {
+    background: #fef3c7; color: #92400e; border-bottom: 1px solid #fcd34d;
+    font-size: 13px; font-weight: 600; text-align: center; padding: 6px 16px;
+  }
+  body.read-only #home-new-ao, body.read-only #home-new-tache, body.read-only #home-new-contact,
+  body.read-only #home-quick-task, body.read-only #btn-new-ao, body.read-only .kanban-add,
+  body.read-only #btn-new-tache, body.read-only #todo-quick-add, body.read-only #btn-new-contrat,
+  body.read-only #btn-import-contrats, body.read-only #btn-new-contact, body.read-only #btn-new-entreprise,
+  body.read-only #ao-form-delete, body.read-only #f-fichiers-add, body.read-only #ao-contacts-add,
+  body.read-only #ao-taches-add, body.read-only #ao-create-footer, body.read-only #ao-create-contrat,
+  body.read-only #tache-form-delete, body.read-only #tache-form [type="submit"], body.read-only #f-t-sous-tache-add,
+  body.read-only #f-t-ao-clear, body.read-only .form-sub-delete,
+  body.read-only #entreprise-contact-add, body.read-only #entreprise-form-delete, body.read-only #entreprise-form [type="submit"],
+  body.read-only #contrat-form-delete, body.read-only #contrat-avenant-add, body.read-only #contrat-new-avenant-ao,
+  body.read-only #contrat-form-submit, body.read-only .contrat-renouv-btn, body.read-only #contrat-form [data-remove],
+  body.read-only #contact-form-delete, body.read-only #contact-form [type="submit"],
+  body.read-only .todo-sub-delete, body.read-only .todo-sub-open, body.read-only .calendar-chip-resize-handle {
+    display: none !important;
+  }
+  /* Champs des fiches consultables mais pas modifiables. */
+  body.read-only #ao-form :is(input, select, textarea, .ao-step, .ao-step-end),
+  body.read-only #tache-form :is(input, select, textarea),
+  body.read-only #contrat-form :is(input, select, textarea),
+  body.read-only #contact-form :is(input, select, textarea),
+  body.read-only #entreprise-form :is(input, select, textarea),
+  body.read-only :is(.todo-check, .todo-sub-check) {
+    pointer-events: none;
+  }
+  body.read-only #ao-form :is(input, select, textarea),
+  body.read-only #contrat-form :is(input, select, textarea) { background: transparent; }
+
   #current-user-name {
     font-size: 13px;
     color: var(--color-text-muted);
@@ -2310,6 +2344,7 @@
     <button data-screen="reporting">Reporting</button>
   </nav>
   <div class="header-actions">
+    <select id="view-as" title="Voir l'outil comme un autre profil (aperçu en lecture seule, tes droits ne changent pas)" hidden></select>
     <div class="user-wrap">
       <span id="current-user-name"></span>
       <button id="btn-change-password" title="Changer mon mot de passe">Mot de passe</button>
@@ -2319,6 +2354,7 @@
 </header>
 
 
+<div class="readonly-banner" id="readonly-banner" hidden></div>
 <main>
   <section class="screen active" id="screen-accueil">
     <div class="home-hero">
@@ -3362,6 +3398,7 @@
   async function refreshFromStorage() {
     appData = await storageAdapter.load();
     normalizeData(appData);
+    if (currentProfile) filterDataForView(appData);
     renderAll();
   }
 
@@ -3389,9 +3426,9 @@
 
   async function enterApp(session) {
     currentProfile = await loadCurrentProfile(session.user.id);
-    currentUserNameEl.textContent = currentProfile.role === "admin"
-      ? `${currentProfile.display_name} (admin)`
-      : currentProfile.display_name;
+    viewAs = "";
+    setupViewAs();
+    applyRoleUI();
     authScreenEl.hidden = true;
     appShellEl.hidden = false;
     storageAdapter.subscribe(refreshFromStorage);
@@ -3589,10 +3626,141 @@
   let ASSIGNE_OPTIONS = [];
 
   async function loadKnownUsers() {
-    const { data, error } = await supabaseClient.from("profiles").select("display_name").order("display_name");
+    const { data, error } = await supabaseClient.from("profiles").select("display_name, role").order("display_name");
     if (!error && data) {
-      ASSIGNE_OPTIONS = data.map((p) => p.display_name).filter(Boolean);
+      // Un visiteur n'a rien à faire dans les listes d'assignés.
+      ASSIGNE_OPTIONS = data.filter((p) => p.role !== "visiteur").map((p) => p.display_name).filter(Boolean);
     }
+  }
+
+  // ---------------------------------------------------------------------
+  // Rôles (2026-11-27, supabase/migrate_roles.sql) — imposés côté serveur
+  // (RLS + save_crm_data) ; ici seulement l'affichage.
+  //   admin / direction : voient tout ; membre : son ou ses services ;
+  //   visiteur : voit tout, lecture seule.
+  // "Voir comme" (admin) : aperçu d'un autre profil, en lecture seule et
+  // avec les données filtrées comme le ferait le serveur pour ce profil.
+  // ---------------------------------------------------------------------
+  const ROLE_LABELS = { admin: "admin", direction: "direction", membre: "", visiteur: "visiteur" };
+  let viewAs = ""; // "" | "direction" | "visiteur" | "membre:<service>"
+
+  function realRole() {
+    const r = currentProfile ? currentProfile.role : "";
+    return r === "user" ? "membre" : r; // ancien nom, avant la migration
+  }
+  function effectiveRole() {
+    return viewAs ? viewAs.split(":")[0] : realRole();
+  }
+  function effectiveServices() {
+    if (viewAs.startsWith("membre:")) return [viewAs.slice("membre:".length)];
+    return (currentProfile && currentProfile.service) || [];
+  }
+  function canSeeAll() {
+    return ["admin", "direction", "visiteur"].includes(effectiveRole());
+  }
+  // Un aperçu "Voir comme" est toujours en lecture seule : ses données sont
+  // filtrées, et les enregistrer pourrait faire passer les lignes masquées
+  // pour des suppressions.
+  function canWrite() {
+    return !viewAs && ["admin", "direction", "membre"].includes(realRole());
+  }
+
+  // Services "à soi" : ceux du profil, ou tous pour qui voit tout.
+  const ALL_SERVICES = ["Commerce", "Travaux", "Exploitation"];
+  function myServices() {
+    return canSeeAll() ? ALL_SERVICES : effectiveServices();
+  }
+
+  // Écrans par profil : pas de plan de charge sans Commerce / Travaux, pas de
+  // ToDo pour un visiteur (tâches personnelles).
+  function screenAllowed(name) {
+    if (name === "todo") return effectiveRole() !== "visiteur";
+    if (name === "plan-charge") return myServices().some((s) => s === "Commerce" || s === "Travaux");
+    return true;
+  }
+
+  // Même règle que ao_visible() côté serveur.
+  function aoVisibleForView(ao) {
+    if (canSeeAll()) return true;
+    const services = ao.service || [];
+    return !services.length || services.some((s) => effectiveServices().includes(s));
+  }
+
+  // Filtre des données pour un aperçu "Voir comme" (le serveur, lui, renvoie
+  // déjà tout à l'admin). Même règles que le RLS.
+  function filterDataForView(data) {
+    if (!viewAs) return data;
+    data.aos = data.aos.filter(aoVisibleForView);
+    const aoIds = new Set(data.aos.map((a) => a.id));
+    const visiteur = effectiveRole() === "visiteur";
+    data.taches = data.taches.filter((t) =>
+      (t.ao_lie && aoIds.has(t.ao_lie)) || (!visiteur && (t.assigne_a || []).includes(currentProfile.display_name)));
+    return data;
+  }
+
+  function applyRoleUI() {
+    const readOnly = !canWrite();
+    document.body.classList.toggle("read-only", readOnly);
+    const banner = document.getElementById("readonly-banner");
+    banner.hidden = !readOnly;
+    if (viewAs) {
+      const opt = document.querySelector(`#view-as option[value="${CSS.escape(viewAs)}"]`);
+      banner.textContent = `Aperçu « ${opt ? opt.textContent : viewAs} » : lecture seule, tes droits réels ne changent pas.`;
+    } else if (readOnly) {
+      banner.textContent = "Accès en lecture seule : consultation uniquement.";
+    }
+    currentUserNameEl.textContent = currentProfile.display_name
+      + (ROLE_LABELS[realRole()] ? ` (${ROLE_LABELS[realRole()]})` : "");
+    document.querySelectorAll("#main-nav button[data-screen]").forEach((btn) => {
+      btn.hidden = !screenAllowed(btn.dataset.screen);
+    });
+    const active = document.querySelector("#main-nav button.active");
+    if (active && active.hidden) showScreen("accueil");
+  }
+
+  function setupViewAs() {
+    const sel = document.getElementById("view-as");
+    sel.hidden = realRole() !== "admin";
+    if (sel.hidden) return;
+    sel.innerHTML = [
+      ["", "Ma vue (admin)"],
+      ["direction", "Voir comme : Direction"],
+      ["visiteur", "Voir comme : Visiteur"],
+      ...ALL_SERVICES.map((svc) => [`membre:${svc}`, `Voir comme : membre ${svc}`]),
+    ].map(([v, l]) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`).join("");
+    sel.value = viewAs;
+    sel.addEventListener("change", async () => {
+      viewAs = sel.value;
+      closeAllEditors();
+      applyRoleUI();
+      await refreshFromStorage();
+    });
+  }
+
+  // Ferme les fiches / formulaires ouverts avant de changer de vue.
+  function closeAllEditors() {
+    if (typeof isFicheOpen === "function" && isFicheOpen()) hideAOFiche();
+    ["tache-modal-overlay", "contact-modal-overlay", "motif-modal-overlay"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+    if (typeof isContratFormOpen === "function" && isContratFormOpen()) closeContratForm();
+    if (typeof isEntrepriseFormOpen === "function" && isEntrepriseFormOpen()) closeEntrepriseForm();
+  }
+
+  // Lecture seule : aucun champ des fiches ne prend le focus (le clavier
+  // contournerait le pointer-events: none du CSS) et pas de glisser-déposer.
+  const READONLY_FORMS = "#ao-form, #tache-form, #contrat-form, #contact-form, #entreprise-form, .todo-sub-add";
+  document.addEventListener("focusin", (event) => {
+    if (canWriteSafe()) return;
+    const el = event.target;
+    if (el.matches && el.matches("input, select, textarea") && el.closest(READONLY_FORMS)) el.blur();
+  });
+  document.addEventListener("dragstart", (event) => {
+    if (!canWriteSafe()) event.preventDefault();
+  }, true);
+  function canWriteSafe() {
+    return !currentProfile || canWrite();
   }
   // Motif de perte : catégorie fermée (alimente le Reporting) + détail libre.
   const MOTIF_OPTIONS = ["Prix", "Technique", "Mauvais environnement", "Autre"];
@@ -3957,6 +4125,8 @@
   }
 
   async function mutateData(mutateFn, attempt = 0) {
+    // Garde-fou : le serveur refuse de toute façon (save_crm_data).
+    if (currentProfile && !canWrite()) throw new Error("Accès en lecture seule : modification impossible.");
     const freshData = await storageAdapter.load();
     normalizeData(freshData);
     mutateFn(freshData);
@@ -4451,8 +4621,8 @@
 
   function availablePipelineServices() {
     if (!currentProfile) return [];
-    if (currentProfile.role === "admin") return SERVICE_OPTIONS;
-    return (currentProfile.service || []).filter((s) => SERVICE_OPTIONS.includes(s));
+    if (canSeeAll()) return SERVICE_OPTIONS;
+    return effectiveServices().filter((s) => SERVICE_OPTIONS.includes(s));
   }
 
   function renderPipelineServiceTabs() {
@@ -6481,8 +6651,9 @@
       alert("Coche au moins une personne dans « Assigné à ».");
       return;
     }
-    // Hors admin, se retirer des assignés fait perdre l'accès à la tâche.
-    if (currentProfile.role !== "admin" && !changes.assigne_a.includes(currentProfile.display_name)
+    // Se retirer des assignés d'une tâche sans AO fait perdre l'accès (RLS,
+    // admin compris depuis migrate_roles.sql) ; liée à un AO, on la revoit.
+    if (!changes.assigne_a.includes(currentProfile.display_name) && !changes.ao_lie
       && !confirm("Tu n'es pas coché dans « Assigné à » : une fois enregistrée, tu ne verras plus cette tâche. Continuer ?")) {
       return;
     }
@@ -8555,7 +8726,7 @@
   }
 
   function renderReportingTabs() {
-    const tabs = [...availablePipelineServices(), "Exploitation"];
+    const tabs = [...availablePipelineServices(), ...(myServices().includes("Exploitation") ? ["Exploitation"] : [])];
     if (!tabs.includes(reportingTab)) reportingTab = tabs[0];
     const wrap = document.getElementById("reporting-tabs");
     wrap.innerHTML = tabs.map((t) => `
