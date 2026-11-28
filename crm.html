@@ -304,6 +304,31 @@
   body.read-only #ao-form :is(input, select, textarea),
   body.read-only #contrat-form :is(input, select, textarea) { background: transparent; }
 
+  /* --- Sollicitations entre services (2026-11-28) --- */
+  #btn-sollicitations { position: relative; }
+  .solli-badge {
+    display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px;
+    background: var(--color-danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  }
+  .solli-badge[hidden], #ao-solli-section[hidden] { display: none; }
+  .solli-modal { max-width: 760px; }
+  .solli-filter { margin: 10px 0; font-size: 13px; }
+  .solli-item { border: 1px solid var(--color-border); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
+  .solli-item.is-pending { border-left: 4px solid var(--color-danger); }
+  .solli-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .solli-objet { font-weight: 600; font-size: 14px; }
+  .solli-route { font-size: 12px; color: var(--color-text-muted); }
+  .solli-msg { font-size: 13px; white-space: pre-wrap; margin: 6px 0; }
+  .solli-meta { font-size: 12px; color: var(--color-text-muted); }
+  .solli-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .solli-statut { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: var(--color-bg); white-space: nowrap; }
+  .solli-statut.st-attente { background: #fee2e2; color: #b91c1c; }
+  .solli-statut.st-acceptee { background: #dcfce7; color: #15803d; }
+  .solli-statut.st-refusee, .solli-statut.st-annulee { background: #f3f4f6; color: #6b7280; }
+  .solli-empty { font-size: 13px; color: var(--color-text-muted); padding: 8px 0; }
+  .ao-solli-line { font-size: 13px; margin-bottom: 6px; }
+  body.read-only #ao-solli-add, body.read-only .solli-actions { display: none !important; }
+
   #current-user-name {
     font-size: 13px;
     color: var(--color-text-muted);
@@ -2348,6 +2373,7 @@
     <button data-screen="reporting">Reporting</button>
   </nav>
   <div class="header-actions">
+    <button type="button" id="btn-sollicitations" title="Sollicitations entre services">📨 <span id="solli-badge" class="solli-badge" hidden></span></button>
     <select id="view-as" title="Voir l'outil comme un autre profil (aperçu en lecture seule, tes droits ne changent pas)" hidden></select>
     <div class="user-wrap">
       <span id="current-user-name"></span>
@@ -2693,6 +2719,12 @@
         <section class="ao-side-section" id="ao-contrat-section" hidden>
           <h3>Contrathèque</h3>
           <div id="ao-contrat-info"></div>
+        </section>
+
+        <section class="ao-side-section" id="ao-solli-section" hidden>
+          <h3>Sollicitations</h3>
+          <div id="ao-solli-list"></div>
+          <button type="button" class="btn-secondary btn-small" id="ao-solli-add">📨 Solliciter un autre service</button>
         </section>
 
         <section class="ao-side-section" id="ao-contacts-section" hidden>
@@ -3060,6 +3092,78 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="solli-list-overlay" hidden>
+  <div class="modal solli-modal">
+    <div class="modal-header">
+      <h2>Sollicitations</h2>
+      <button type="button" class="modal-close" id="solli-list-close">✕</button>
+    </div>
+    <div class="pipeline-service-tabs" id="solli-tabs">
+      <button type="button" class="active" data-tab="recues">Reçues</button>
+      <button type="button" data-tab="envoyees">Envoyées</button>
+    </div>
+    <label class="checkbox-inline solli-filter"><input type="checkbox" id="solli-hide-closed" checked> Masquer les traitées</label>
+    <div id="solli-list"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="solli-form-overlay" hidden>
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Solliciter un autre service</h2>
+      <button type="button" class="modal-close" id="solli-form-close">✕</button>
+    </div>
+    <form id="solli-form">
+      <p class="motif-modal-intro">Depuis « <strong id="solli-form-source"></strong> ». Tout le service choisi sera notifié ; la personne qui accepte crée la tuile dans son pipeline.</p>
+      <div class="form-grid">
+        <label>Service sollicité
+          <select id="solli-f-to" required></select>
+        </label>
+        <label>Objet
+          <input type="text" id="solli-f-objet" required>
+        </label>
+      </div>
+      <label class="block">Message
+        <textarea id="solli-f-message" rows="4" placeholder="Contexte, besoin, échéance…"></textarea>
+      </label>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-right">
+          <button type="button" class="btn-secondary" id="solli-form-cancel">Annuler</button>
+          <button type="submit" class="btn-primary">Envoyer</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="solli-accept-overlay" hidden>
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Accepter la sollicitation</h2>
+      <button type="button" class="modal-close" id="solli-accept-close">✕</button>
+    </div>
+    <form id="solli-accept-form">
+      <p class="motif-modal-intro">Une tuile sera créée dans le pipeline <strong id="solli-accept-service"></strong> (colonne <strong id="solli-accept-phase"></strong>), assignée à toi, rattachée au même contrat, avec le message en bloc-notes.</p>
+      <div class="form-grid">
+        <label>Type
+          <select id="solli-a-type" required></select>
+        </label>
+        <label>Nom de la tuile
+          <input type="text" id="solli-a-nom" required>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-right">
+          <button type="button" class="btn-secondary" id="solli-accept-cancel">Annuler</button>
+          <button type="submit" class="btn-primary">Accepter et créer la tuile</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="modal-overlay" id="motif-modal-overlay" hidden>
   <div class="modal">
     <div class="modal-header">
@@ -3166,6 +3270,7 @@
       contacts: [],
       entreprises: [],
       contrats: [],
+      sollicitations: [],
       _meta: { lastModified: null, modifiedBy: null },
     };
   }
@@ -3255,7 +3360,7 @@
 
   // Tables synchronisées. "entreprises" en premier : save_crm_data crée les
   // entreprises avant les AO / contacts qui peuvent y faire référence.
-  const CRM_TABLES = ["entreprises", "aos", "contrats", "taches", "contacts"];
+  const CRM_TABLES = ["entreprises", "aos", "contrats", "taches", "contacts", "sollicitations"];
 
   class SupabaseAdapter {
     constructor(client) {
@@ -3720,6 +3825,10 @@
     const visiteur = effectiveRole() === "visiteur";
     data.taches = data.taches.filter((t) =>
       (t.ao_lie && aoIds.has(t.ao_lie)) || (!visiteur && (t.assigne_a || []).includes(currentProfile.display_name)));
+    if (!canSeeAll()) {
+      data.sollicitations = (data.sollicitations || []).filter((x) =>
+        effectiveServices().includes(x.from_service) || effectiveServices().includes(x.to_service));
+    }
     return data;
   }
 
@@ -3765,7 +3874,7 @@
   // Ferme les fiches / formulaires ouverts avant de changer de vue.
   function closeAllEditors() {
     if (typeof isFicheOpen === "function" && isFicheOpen()) hideAOFiche();
-    ["tache-modal-overlay", "contact-modal-overlay", "motif-modal-overlay"].forEach((id) => {
+    ["tache-modal-overlay", "contact-modal-overlay", "motif-modal-overlay", "solli-list-overlay", "solli-form-overlay", "solli-accept-overlay"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.hidden = true;
     });
@@ -4078,6 +4187,27 @@
     });
   }
 
+  function createSollicitation(partial = {}) {
+    return stamp({
+      id: generateId(),
+      source_ao_id: null,
+      source_nom: "",
+      contrat_id: null,
+      from_service: "",
+      to_service: "",
+      objet: "",
+      message: "",
+      statut: "En attente",
+      reponse: "",
+      created_by: getCurrentUser(),
+      created_at: new Date().toISOString(),
+      traitee_par: "",
+      traitee_le: null,
+      ao_cree_id: null,
+      ...partial,
+    });
+  }
+
   function createContrat(partial = {}) {
     return stamp({
       id: generateId(),
@@ -4145,6 +4275,7 @@
     });
     data.contacts = data.contacts.map((c) => normalizeRecord(c, createContact));
     data.entreprises = (data.entreprises || []).map((e) => normalizeRecord(e, createEntreprise));
+    data.sollicitations = (data.sollicitations || []).map((x) => normalizeRecord(x, createSollicitation));
     data.contrats = (data.contrats || []).map((c) => {
       const normalized = normalizeRecord(c, createContrat);
       if (!Array.isArray(normalized.avenants)) normalized.avenants = [];
@@ -5242,6 +5373,307 @@
   const SYNDIC_ROLES = ["Syndic / Gestionnaire"];
   const SYNDIC_TYPE_CLIENT = "Habitat";
 
+  // ---------------------------------------------------------------------
+  // Sollicitations entre services (2026-11-28, migrate_sollicitations.sql).
+  // Depuis une tuile, un service en sollicite un autre ; tout le service
+  // cible la voit (📨 de l'en-tête) ; le premier qui accepte crée une tuile
+  // dans son pipeline (type au choix), ou refuse avec un motif.
+  // ---------------------------------------------------------------------
+  const SOLLI_STATUT_CLASS = { "En attente": "st-attente", "Acceptée": "st-acceptee", "Refusée": "st-refusee", "Annulée": "st-annulee" };
+  let solliTab = "recues";
+  let solliAccepting = null;
+
+  function aoServiceOf(ao) {
+    return ((ao && ao.service) || [])[0] || "";
+  }
+
+  // Sans service propre (visiteur, admin sans service) : on montre tout.
+  function solliMine(x, field) {
+    const mine = effectiveServices();
+    if (!mine.length) return canSeeAll();
+    return mine.includes(x[field]);
+  }
+  function solliRecues() {
+    return (appData.sollicitations || []).filter((x) => solliMine(x, "to_service"));
+  }
+  function solliEnvoyees() {
+    return (appData.sollicitations || []).filter((x) => solliMine(x, "from_service") || x.created_by === currentProfile.display_name);
+  }
+  function solliPendingCount() {
+    return solliRecues().filter((x) => x.statut === "En attente").length;
+  }
+
+  function renderSolliBadge() {
+    const badge = document.getElementById("solli-badge");
+    const n = canWrite() ? solliPendingCount() : 0;
+    badge.hidden = !n;
+    badge.textContent = n;
+    document.getElementById("btn-sollicitations").title = n
+      ? `${n} sollicitation(s) en attente pour ton service`
+      : "Sollicitations entre services";
+  }
+
+  function formatDateTime(iso) {
+    return iso ? new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  }
+
+  function renderSolliItem(x, side) {
+    const contrat = findContrat(x.contrat_id);
+    const source = x.source_ao_id ? appData.aos.find((a) => a.id === x.source_ao_id) : null;
+    const cree = x.ao_cree_id ? appData.aos.find((a) => a.id === x.ao_cree_id) : null;
+    const pending = x.statut === "En attente";
+    const meta = [`par ${x.created_by || "?"} · ${formatDateTime(x.created_at)}`];
+    let suite = "";
+    if (x.statut === "Acceptée") {
+      suite = `Acceptée par ${escapeHtml(x.traitee_par)} ${escapeHtml(formatDateTime(x.traitee_le))}`
+        + (cree ? ` → <a href="#" data-open-ao="${cree.id}">${escapeHtml(cree.nom_projet || "(sans nom)")}</a>` : "");
+    } else if (x.statut === "Refusée") {
+      suite = `Refusée par ${escapeHtml(x.traitee_par)} ${escapeHtml(formatDateTime(x.traitee_le))}${x.reponse ? ` : ${escapeHtml(x.reponse)}` : ""}`;
+    } else if (x.statut === "Annulée") {
+      suite = `Annulée par ${escapeHtml(x.traitee_par)}`;
+    }
+    const actions = [];
+    if (pending && canWrite() && side === "recues") {
+      actions.push(`<button type="button" class="btn-primary btn-small" data-solli-accept="${x.id}">Accepter</button>`);
+      actions.push(`<button type="button" class="btn-secondary btn-small" data-solli-refuse="${x.id}">Refuser</button>`);
+    }
+    if (pending && canWrite() && side === "envoyees") {
+      actions.push(`<button type="button" class="btn-secondary btn-small" data-solli-cancel="${x.id}">Annuler la sollicitation</button>`);
+    }
+    if (source) actions.push(`<button type="button" class="btn-secondary btn-small" data-open-ao="${source.id}">Voir la tuile d'origine</button>`);
+    return `
+      <div class="solli-item${pending ? " is-pending" : ""}">
+        <div class="solli-head">
+          <span class="solli-objet">${escapeHtml(x.objet || "(sans objet)")}</span>
+          <span class="solli-statut ${SOLLI_STATUT_CLASS[x.statut] || ""}">${escapeHtml(x.statut)}</span>
+        </div>
+        <div class="solli-route">${escapeHtml(x.from_service || "?")} → ${escapeHtml(x.to_service || "?")}
+          · ${escapeHtml(x.source_nom || "")}${contrat ? ` · contrat ${escapeHtml(contrat.nom || "")}` : ""}</div>
+        ${x.message ? `<div class="solli-msg">${escapeHtml(x.message)}</div>` : ""}
+        <div class="solli-meta">${escapeHtml(meta.join(""))}${suite ? `<br>${suite}` : ""}</div>
+        ${actions.length ? `<div class="solli-actions">${actions.join("")}</div>` : ""}
+      </div>
+    `;
+  }
+
+  function wireSolliActions(root) {
+    root.querySelectorAll("[data-solli-accept]").forEach((b) => b.addEventListener("click", () => openSolliAccept(b.dataset.solliAccept)));
+    root.querySelectorAll("[data-solli-refuse]").forEach((b) => b.addEventListener("click", () => refuseSolli(b.dataset.solliRefuse)));
+    root.querySelectorAll("[data-solli-cancel]").forEach((b) => b.addEventListener("click", () => cancelSolli(b.dataset.solliCancel)));
+    root.querySelectorAll("[data-open-ao]").forEach((b) => b.addEventListener("click", (event) => {
+      event.preventDefault();
+      const ao = appData.aos.find((a) => a.id === b.dataset.openAo);
+      if (!ao) return;
+      document.getElementById("solli-list-overlay").hidden = true;
+      openAOFromAnywhere(ao);
+    }));
+  }
+
+  // Ouvre une tuile dans le bon onglet du pipeline.
+  function openAOFromAnywhere(ao) {
+    const svc = aoServiceOf(ao);
+    if (svc && availablePipelineServices().includes(svc)) activePipelineService = svc;
+    showScreen("pipeline");
+    renderPipeline();
+    openAOForm(ao);
+  }
+
+  function renderSolliList() {
+    const overlay = document.getElementById("solli-list-overlay");
+    if (overlay.hidden) return;
+    document.querySelectorAll("#solli-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === solliTab));
+    const hideClosed = document.getElementById("solli-hide-closed").checked;
+    const list = (solliTab === "recues" ? solliRecues() : solliEnvoyees())
+      .filter((x) => !hideClosed || x.statut === "En attente")
+      .sort((a, b) => (a.statut === "En attente") === (b.statut === "En attente")
+        ? (b.created_at || "").localeCompare(a.created_at || "")
+        : (a.statut === "En attente" ? -1 : 1));
+    const el = document.getElementById("solli-list");
+    el.innerHTML = list.length
+      ? list.map((x) => renderSolliItem(x, solliTab)).join("")
+      : `<div class="solli-empty">${hideClosed ? "Aucune sollicitation en attente." : "Aucune sollicitation."}</div>`;
+    wireSolliActions(el);
+  }
+
+  function openSolliList(tab) {
+    if (tab) solliTab = tab;
+    document.getElementById("solli-list-overlay").hidden = false;
+    renderSolliList();
+  }
+
+  document.getElementById("btn-sollicitations").addEventListener("click", () => openSolliList("recues"));
+  document.getElementById("solli-list-close").addEventListener("click", () => { document.getElementById("solli-list-overlay").hidden = true; });
+  document.getElementById("solli-list-overlay").addEventListener("click", (event) => {
+    if (event.target.id === "solli-list-overlay") event.target.hidden = true;
+  });
+  document.querySelectorAll("#solli-tabs button").forEach((b) => b.addEventListener("click", () => { solliTab = b.dataset.tab; renderSolliList(); }));
+  document.getElementById("solli-hide-closed").addEventListener("change", renderSolliList);
+
+  // --- Bloc "Sollicitations" de la fiche AO ---
+  function renderAOSolliSection(ao) {
+    const section = ficheEl("ao-solli-section");
+    section.hidden = !ao;
+    if (!ao) return;
+    const lines = [];
+    const origine = (appData.sollicitations || []).find((x) => x.ao_cree_id === ao.id);
+    if (origine) {
+      lines.push(`<div class="ao-solli-line">Issue d'une sollicitation de ${escapeHtml(origine.created_by)} (${escapeHtml(origine.from_service)}) : « ${escapeHtml(origine.objet)} »</div>`);
+    }
+    (appData.sollicitations || []).filter((x) => x.source_ao_id === ao.id)
+      .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))
+      .forEach((x) => {
+        lines.push(`<div class="ao-solli-line">→ ${escapeHtml(x.to_service)} : ${escapeHtml(x.objet)} <span class="solli-statut ${SOLLI_STATUT_CLASS[x.statut] || ""}">${escapeHtml(x.statut)}</span>${x.traitee_par ? ` <span class="solli-meta">par ${escapeHtml(x.traitee_par)}</span>` : ""}</div>`);
+      });
+    ficheEl("ao-solli-list").innerHTML = lines.join("");
+  }
+
+  // --- Envoi ---
+  function openSolliForm() {
+    const ao = currentEditingAO;
+    if (!ao) return;
+    const from = aoServiceOf(ao);
+    const targets = SERVICE_OPTIONS.filter((x) => x !== from);
+    document.getElementById("solli-form-source").textContent = ao.nom_projet || "(sans nom)";
+    populateSelect(document.getElementById("solli-f-to"), targets);
+    document.getElementById("solli-f-objet").value = ao.nom_projet || "";
+    document.getElementById("solli-f-message").value = "";
+    document.getElementById("solli-form-overlay").hidden = false;
+    document.getElementById("solli-f-message").focus();
+  }
+  function closeSolliForm() { document.getElementById("solli-form-overlay").hidden = true; }
+
+  document.getElementById("ao-solli-add").addEventListener("click", openSolliForm);
+  document.getElementById("solli-form-close").addEventListener("click", closeSolliForm);
+  document.getElementById("solli-form-cancel").addEventListener("click", closeSolliForm);
+  document.getElementById("solli-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const ao = currentEditingAO;
+    if (!ao) return;
+    const objet = document.getElementById("solli-f-objet").value.trim();
+    if (!objet) return;
+    try {
+      await mutateData((data) => {
+        data.sollicitations.push(createSollicitation({
+          source_ao_id: ao.id,
+          source_nom: ao.nom_projet || "",
+          contrat_id: ao.contrat_id || null,
+          from_service: aoServiceOf(ao) || effectiveServices()[0] || "",
+          to_service: document.getElementById("solli-f-to").value,
+          objet,
+          message: document.getElementById("solli-f-message").value.trim(),
+        }));
+      });
+      closeSolliForm();
+    } catch (err) {
+      alert("Erreur lors de l'envoi : " + err.message);
+    }
+  });
+
+  // --- Traitement ---
+  function solliDefaultsFor(x) {
+    if (x.to_service === "Exploitation") return { types: DEMANDE_TYPE_OPTIONS, type: DEMANDE_TYPE_OPTIONS[0], phase: "demande_nouvelle" };
+    if (x.to_service === "Travaux") return { types: TYPE_AO_OPTIONS, type: "Proposition travaux", phase: "a_faire" };
+    return { types: TYPE_AO_OPTIONS, type: x.contrat_id ? "Avenant" : "Sollicitation directe", phase: "a_faire" };
+  }
+
+  function openSolliAccept(id) {
+    const x = (appData.sollicitations || []).find((y) => y.id === id);
+    if (!x) return;
+    solliAccepting = x;
+    const d = solliDefaultsFor(x);
+    populateSelect(document.getElementById("solli-a-type"), d.types);
+    document.getElementById("solli-a-type").value = d.type;
+    document.getElementById("solli-a-nom").value = x.objet || x.source_nom || "";
+    document.getElementById("solli-accept-service").textContent = x.to_service;
+    document.getElementById("solli-accept-phase").textContent = phaseLabel(d.phase, x.to_service);
+    document.getElementById("solli-accept-overlay").hidden = false;
+  }
+  function closeSolliAccept() {
+    document.getElementById("solli-accept-overlay").hidden = true;
+    solliAccepting = null;
+  }
+  document.getElementById("solli-accept-close").addEventListener("click", closeSolliAccept);
+  document.getElementById("solli-accept-cancel").addEventListener("click", closeSolliAccept);
+
+  // Contrôle dans mutateData (données fraîches) : si quelqu'un l'a traitée
+  // entre-temps, on ne crée pas de doublon.
+  function assertSolliPending(rec) {
+    if (!rec) throw new Error("Cette sollicitation n'existe plus.");
+    if (rec.statut !== "En attente") {
+      throw new Error(`Cette sollicitation a déjà été traitée (${rec.statut.toLowerCase()}${rec.traitee_par ? ` par ${rec.traitee_par}` : ""}).`);
+    }
+  }
+
+  document.getElementById("solli-accept-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const x = solliAccepting;
+    if (!x) return;
+    const nom = document.getElementById("solli-a-nom").value.trim();
+    const type = document.getElementById("solli-a-type").value;
+    const d = solliDefaultsFor(x);
+    const me = currentProfile.display_name;
+    const newId = generateId();
+    try {
+      await mutateData((data) => {
+        const rec = data.sollicitations.find((y) => y.id === x.id);
+        assertSolliPending(rec);
+        const notes = `Sollicitation de ${rec.created_by} (${rec.from_service}) depuis « ${rec.source_nom} » :\n${rec.message || rec.objet}`;
+        data.aos.push(createAO({
+          id: newId,
+          nom_projet: nom || rec.objet,
+          type,
+          service: [rec.to_service],
+          phase: d.phase,
+          resultat: "En cours",
+          contrat_id: rec.contrat_id || null,
+          assigne_a: [me],
+          notes,
+          ...(rec.to_service === "Exploitation" ? { date_demande: localDateKey(new Date()) } : {}),
+        }));
+        Object.assign(rec, { statut: "Acceptée", traitee_par: me, traitee_le: new Date().toISOString(), ao_cree_id: newId });
+        stamp(rec);
+      });
+      closeSolliAccept();
+      document.getElementById("solli-list-overlay").hidden = true;
+      const created = appData.aos.find((a) => a.id === newId);
+      if (created) openAOFromAnywhere(created);
+    } catch (err) {
+      alert(err.message);
+      closeSolliAccept();
+    }
+  });
+
+  async function refuseSolli(id) {
+    const motif = prompt("Motif du refus (visible par le service qui a sollicité) :");
+    if (motif === null) return;
+    const me = currentProfile.display_name;
+    try {
+      await mutateData((data) => {
+        const rec = data.sollicitations.find((y) => y.id === id);
+        assertSolliPending(rec);
+        Object.assign(rec, { statut: "Refusée", reponse: motif.trim(), traitee_par: me, traitee_le: new Date().toISOString() });
+        stamp(rec);
+      });
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function cancelSolli(id) {
+    if (!confirm("Annuler cette sollicitation ?")) return;
+    const me = currentProfile.display_name;
+    try {
+      await mutateData((data) => {
+        const rec = data.sollicitations.find((y) => y.id === id);
+        assertSolliPending(rec);
+        Object.assign(rec, { statut: "Annulée", traitee_par: me, traitee_le: new Date().toISOString() });
+        stamp(rec);
+      });
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
   // La contrathèque ne concerne que le Commerce (2026-11-13) : un AO
   // Travaux ne crée pas de contrat et n'a ni prestations, ni prise d'effet,
   // ni durée de contrat (champs masqués, valeurs éventuelles conservées).
@@ -5550,6 +5982,7 @@
     renderAOTachesSection(latest);
     renderAOContactsSection(latest);
     renderAOContratSection(latest);
+    renderAOSolliSection(latest);
   }
 
   function aoFicheKicker(ao) {
@@ -5605,6 +6038,7 @@
     } else {
       ficheEl("ao-contrat-section").hidden = true;
     }
+    renderAOSolliSection(ao || null);
     setAOSaveStatus(ao ? "Enregistrement automatique" : "");
     renderPhaseStepper();
     ficheEl("ao-modal-overlay").hidden = false;
@@ -8985,6 +9419,8 @@
   }
 
   function renderAll() {
+    renderSolliBadge();
+    renderSolliList();
     renderAccueil();
     renderPipeline();
     renderPlanCharge();

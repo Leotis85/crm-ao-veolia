@@ -491,6 +491,70 @@ alter table public.aos
   deferrable initially deferred;
 
 -- ---------------------------------------------------------------------------
+-- 4 ter. Sollicitations entre services (2026-11-28, migrate_sollicitations.sql)
+-- Depuis une tuile (AO ou demande), un service en sollicite un autre. Tout le
+-- service cible la voit ; le premier qui accepte crée une tuile dans son
+-- pipeline (ao_cree_id), ou la refuse avec un motif (reponse).
+-- Visible par les deux services concernés, son auteur, et qui voit tout.
+-- ---------------------------------------------------------------------------
+
+create table public.sollicitations (
+  id text primary key default gen_random_uuid()::text,
+  source_ao_id text references public.aos (id) on delete set null,
+  -- Nom de la tuile d'origine, figé : le service cible ne voit pas forcément
+  -- l'AO / la demande d'origine (RLS par service).
+  source_nom text not null default '',
+  contrat_id text references public.contrats (id) on delete set null,
+  from_service text not null default '',
+  to_service text not null default '',
+  objet text not null default '',
+  message text not null default '',
+  statut text not null default 'En attente'
+    constraint sollicitations_statut_check check (statut in ('En attente', 'Acceptée', 'Refusée', 'Annulée')),
+  reponse text not null default '',
+  created_by text not null default '',
+  created_at timestamptz not null default now(),
+  traitee_par text not null default '',
+  traitee_le timestamptz,
+  ao_cree_id text references public.aos (id) on delete set null,
+  last_modified timestamptz not null default now(),
+  modified_by text not null default ''
+);
+
+create or replace function public.sollicitation_visible(s_from text, s_to text, s_created_by text)
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select
+    public.can_see_all()
+    or coalesce((select service from public.profiles where id = auth.uid()), '{}'::text[])
+       && array[s_from, s_to]
+    or coalesce((select display_name from public.profiles where id = auth.uid()), '') = s_created_by;
+$$;
+
+alter table public.sollicitations enable row level security;
+
+create policy sollicitations_select on public.sollicitations
+  for select to authenticated
+  using (public.sollicitation_visible(from_service, to_service, created_by));
+
+create policy sollicitations_insert on public.sollicitations
+  for insert to authenticated
+  with check (public.can_write());
+
+create policy sollicitations_update on public.sollicitations
+  for update to authenticated
+  using (public.can_write() and public.sollicitation_visible(from_service, to_service, created_by))
+  with check (public.can_write() and public.sollicitation_visible(from_service, to_service, created_by));
+
+create policy sollicitations_delete on public.sollicitations
+  for delete to authenticated
+  using (public.can_write() and public.sollicitation_visible(from_service, to_service, created_by));
+
+-- ---------------------------------------------------------------------------
 -- 5. Statut global (indicatif uniquement — la concurrence réelle est gérée
 -- par enregistrement via save_crm_data, pas par cette table).
 -- ---------------------------------------------------------------------------
@@ -792,6 +856,79 @@ begin
     end if;
   end loop;
 
+  -- ---- sollicitations (après aos / contrats : une acceptation crée l'AO
+  -- cible et met à jour la sollicitation dans le même appel) ----
+  for row_data in select * from jsonb_array_elements(coalesce(payload->'sollicitations'->'upsert', '[]'::jsonb))
+  loop
+    row_id := row_data->>'id';
+    expected := nullif(row_data->>'expected_last_modified', '')::timestamptz;
+
+    if expected is not null and not exists (
+      select 1 from public.sollicitations
+      where id = row_id and public.sollicitation_visible(from_service, to_service, created_by)
+    ) then
+      forbidden := forbidden || jsonb_build_object('table', 'sollicitations', 'id', row_id);
+      continue;
+    end if;
+
+    if expected is null then
+      insert into public.sollicitations (
+        id, source_ao_id, source_nom, contrat_id, from_service, to_service, objet, message,
+        statut, reponse, created_by, traitee_par, traitee_le, ao_cree_id, last_modified, modified_by
+      ) values (
+        coalesce(row_id, gen_random_uuid()::text),
+        nullif(row_data->>'source_ao_id', ''), coalesce(row_data->>'source_nom', ''),
+        nullif(row_data->>'contrat_id', ''),
+        coalesce(row_data->>'from_service', ''), coalesce(row_data->>'to_service', ''),
+        coalesce(row_data->>'objet', ''), coalesce(row_data->>'message', ''),
+        coalesce(nullif(row_data->>'statut', ''), 'En attente'), coalesce(row_data->>'reponse', ''),
+        caller_name, coalesce(row_data->>'traitee_par', ''),
+        nullif(row_data->>'traitee_le', '')::timestamptz, nullif(row_data->>'ao_cree_id', ''),
+        now(), caller_name
+      );
+    else
+      update public.sollicitations set
+        source_ao_id = nullif(row_data->>'source_ao_id', ''),
+        source_nom = coalesce(row_data->>'source_nom', ''),
+        contrat_id = nullif(row_data->>'contrat_id', ''),
+        objet = coalesce(row_data->>'objet', ''),
+        message = coalesce(row_data->>'message', ''),
+        statut = coalesce(nullif(row_data->>'statut', ''), 'En attente'),
+        reponse = coalesce(row_data->>'reponse', ''),
+        traitee_par = coalesce(row_data->>'traitee_par', ''),
+        traitee_le = nullif(row_data->>'traitee_le', '')::timestamptz,
+        ao_cree_id = nullif(row_data->>'ao_cree_id', ''),
+        last_modified = now(),
+        modified_by = caller_name
+      where id = row_id and last_modified = expected;
+
+      get diagnostics affected = row_count;
+      if affected = 0 then
+        conflicts := conflicts || jsonb_build_object('table', 'sollicitations', 'id', row_id);
+      end if;
+    end if;
+  end loop;
+
+  for row_data in select * from jsonb_array_elements(coalesce(payload->'sollicitations'->'delete', '[]'::jsonb))
+  loop
+    row_id := row_data->>'id';
+    expected := nullif(row_data->>'expected_last_modified', '')::timestamptz;
+
+    if not exists (
+      select 1 from public.sollicitations
+      where id = row_id and public.sollicitation_visible(from_service, to_service, created_by)
+    ) then
+      forbidden := forbidden || jsonb_build_object('table', 'sollicitations', 'id', row_id);
+      continue;
+    end if;
+
+    delete from public.sollicitations where id = row_id and last_modified = expected;
+    get diagnostics affected = row_count;
+    if affected = 0 then
+      conflicts := conflicts || jsonb_build_object('table', 'sollicitations', 'id', row_id);
+    end if;
+  end loop;
+
   -- ---- taches ----
   for row_data in select * from jsonb_array_elements(coalesce(payload->'taches'->'upsert', '[]'::jsonb))
   loop
@@ -947,6 +1084,7 @@ alter publication supabase_realtime add table public.taches;
 alter publication supabase_realtime add table public.contacts;
 alter publication supabase_realtime add table public.entreprises;
 alter publication supabase_realtime add table public.contrats;
+alter publication supabase_realtime add table public.sollicitations;
 
 -- ---------------------------------------------------------------------------
 -- 8. Rattrapage des comptes Auth déjà créés avant ce (re)passage du script

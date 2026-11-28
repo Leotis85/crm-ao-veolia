@@ -551,9 +551,28 @@ service), toujours **rattachée à un contrat** de la contrathèque
   n'apparaissent pas dans le pipeline Exploitation.
 - Membres Exploitation : `profiles.service = {Exploitation}`.
 
-Étape suivante prévue : passerelle entre
-services (demande d'aide Exploitation → Travaux / Commerce, notification,
-acceptation, création d'une tuile, ex. un avenant).
+### 9 quater. Passerelle entre services : sollicitations (2026-11-28, `supabase/migrate_sollicitations.sql`)
+
+Depuis n'importe quelle tuile (AO ou demande Exploitation), bouton
+« 📨 Solliciter un autre service » de la fiche : service cible, objet,
+message. Table `sollicitations` (source_ao_id + source_nom figé, contrat_id,
+from_service, to_service, objet, message, statut En attente / Acceptée /
+Refusée / Annulée, reponse, created_by, traitee_par / traitee_le,
+ao_cree_id).
+- **Notification** : bouton 📨 de l'en-tête avec le nombre de sollicitations
+  en attente pour mon / mes services (temps réel) ; liste Reçues / Envoyées.
+- **Tout le service cible** la voit ; le premier qui **accepte** choisit le
+  type et le nom : une tuile est créée dans son pipeline (« A faire », ou
+  « Nouvelle demande » pour l'Exploitation), assignée à lui, rattachée au
+  même contrat, message en bloc-notes ; il est ouvert dessus. **Refuser**
+  demande un motif ; l'auteur peut **annuler** tant que c'est en attente.
+  Double traitement impossible (contrôle sur données fraîches).
+- Visibilité (RLS `sollicitation_visible`) : les deux services concernés,
+  l'auteur, et qui voit tout. Le service cible ne voit pas forcément la
+  tuile d'origine (d'où `source_nom`).
+- Fiche AO : bloc « Sollicitations » (envoyées depuis la tuile, avec leur
+  statut, et « Issue d'une sollicitation de… » sur la tuile créée).
+- Pas encore : fil de discussion façon chat (prévu plus tard).
 
 ## 10. Plan de charge (ajouté le 2026-10-07)
 
