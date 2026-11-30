@@ -560,7 +560,8 @@ service), toujours **rattachée à un contrat** de la contrathèque
 ### 9 quater. Passerelle entre services : sollicitations (2026-11-28, `supabase/migrate_sollicitations.sql`)
 
 Depuis n'importe quelle tuile (AO ou demande Exploitation), bouton
-« 📨 Solliciter un autre service » de la fiche : service cible, objet,
+« 📨 Solliciter un service » dans l'en-tête de la fiche (déplacé le
+2026-11-30, il était en bas de la colonne de gauche) : service cible, objet,
 message. Table `sollicitations` (source_ao_id + source_nom figé, contrat_id,
 from_service, to_service, objet, message, statut En attente / Acceptée /
 Refusée / Annulée, reponse, created_by, traitee_par / traitee_le,

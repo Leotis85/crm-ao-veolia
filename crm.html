@@ -310,7 +310,8 @@
     display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px;
     background: var(--color-danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
   }
-  .solli-badge[hidden], #ao-solli-section[hidden] { display: none; }
+  .solli-badge[hidden], #ao-solli-section[hidden], #ao-solli-add[hidden] { display: none; }
+  .ao-solli-btn { white-space: nowrap; }
   .solli-modal { max-width: 760px; }
   /* Fenêtre d'envoi (2026-11-30) : plus large, grand champ de message. */
   .solli-form-modal { max-width: 860px; }
@@ -2634,6 +2635,8 @@
         <input type="text" id="f-nom_projet" class="ao-fiche-title" data-ao-key="nom_projet" placeholder="Nom du projet" autocomplete="off">
       </div>
       <span class="ao-save-status" id="ao-save-status"></span>
+      <!-- En-tête de la fiche (2026-11-30) : plus visible que dans la colonne. -->
+      <button type="button" class="btn-primary btn-small ao-solli-btn" id="ao-solli-add" hidden>📨 Solliciter un service</button>
       <button type="button" class="btn-danger btn-small" id="ao-form-delete" hidden>Supprimer</button>
       <button type="button" class="modal-close" id="ao-modal-close" title="Fermer (Échap)">✕</button>
     </div>
@@ -2744,7 +2747,6 @@
         <section class="ao-side-section" id="ao-solli-section" hidden>
           <h3>Sollicitations</h3>
           <div id="ao-solli-list"></div>
-          <button type="button" class="btn-secondary btn-small" id="ao-solli-add">📨 Solliciter un autre service</button>
         </section>
 
         <section class="ao-side-section" id="ao-contacts-section" hidden>
@@ -5560,7 +5562,8 @@
   function renderAOSolliSection(ao) {
     renderAONotesHint(ao);
     const section = ficheEl("ao-solli-section");
-    section.hidden = !ao;
+    ficheEl("ao-solli-add").hidden = !ao;
+    section.hidden = true;
     if (!ao) return;
     const lines = [];
     const origine = (appData.sollicitations || []).find((x) => x.ao_cree_id === ao.id);
@@ -5573,6 +5576,7 @@
         lines.push(`<div class="ao-solli-line">→ ${escapeHtml(x.to_service)} : ${escapeHtml(x.objet)} <span class="solli-statut ${SOLLI_STATUT_CLASS[x.statut] || ""}">${escapeHtml(x.statut)}</span>${x.traitee_par ? ` <span class="solli-meta">par ${escapeHtml(x.traitee_par)}</span>` : ""}</div>`);
       });
     ficheEl("ao-solli-list").innerHTML = lines.join("");
+    section.hidden = !lines.length;
   }
 
   // --- Envoi ---
