@@ -1419,7 +1419,8 @@
     gap: 16px;
   }
 
-  .ao-notes { flex: 1; display: flex; flex-direction: column; min-height: 360px; }
+  /* 2026-11-30 : bloc-notes réduit, plus de place pour les tâches. */
+  .ao-notes { flex: 2 1 0; display: flex; flex-direction: column; min-height: 200px; }
 
   .ao-notes-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .ao-notes-head h3 { margin-bottom: 8px; }
@@ -1441,7 +1442,14 @@
 
   .fiche-form .fiche-notes:focus { outline: none; border-color: var(--color-primary); }
 
-  .ao-taches { flex-shrink: 0; }
+  .ao-taches { flex: 3 1 0; min-height: 260px; display: flex; flex-direction: column; }
+  .ao-taches[hidden] { display: none; }
+  .ao-taches-list { flex: 1; overflow-y: auto; min-height: 120px; }
+  .ao-tache-quick { display: flex; gap: 8px; margin-bottom: 8px; }
+  .ao-tache-quick input[type="text"] { flex: 1; min-width: 0; }
+  .ao-tache-draft { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ao-tache-draft-hint { font-size: 12px; color: var(--color-text-muted); padding: 6px 0; }
+  body.read-only #ao-tache-quick { display: none !important; }
   .ao-contacts-group + .ao-contacts-group { margin-top: 10px; }
   /* .fiche-form en préfixe : doit l'emporter sur ".fiche-form label.ao-field" (display). */
   .fiche-form .ao-commerce-only[hidden], .fiche-form .ao-hide-exploitation[hidden], .fiche-form .ao-exploitation-only[hidden], #f-exe-wrap[hidden], #f-syndic_id-wrap[hidden], #f-k-syndic_id-wrap[hidden], #f-contrat_id-wrap[hidden], .ao-contrat-warning[hidden], #ao-contrat-section[hidden], #contrat-aos-section[hidden] { display: none; }
@@ -2746,9 +2754,15 @@
         <section class="ao-taches" id="ao-taches-section" hidden>
           <div class="ao-notes-head">
             <h3>Tâches du projet</h3>
-            <button type="button" class="btn-secondary btn-small" id="ao-taches-add">+ Ajouter une tâche</button>
+            <button type="button" class="btn-secondary btn-small" id="ao-taches-add" title="Tâche avec tous les champs (assignés, priorité, sous-tâches…)">+ Tâche détaillée</button>
           </div>
-          <div class="list-panel" id="ao-taches-list"></div>
+          <!-- Pas de <form> imbriqué (on est dans #ao-form) : Entrée gérée en JS. -->
+          <div class="ao-tache-quick" id="ao-tache-quick">
+            <input type="text" id="ao-tache-quick-title" placeholder="Ajouter une tâche… (Entrée pour valider)" autocomplete="off">
+            <input type="date" id="ao-tache-quick-date" title="Échéance (facultatif)">
+            <button type="button" class="btn-primary btn-small" id="ao-tache-quick-add">Ajouter</button>
+          </div>
+          <div class="list-panel ao-taches-list" id="ao-taches-list"></div>
         </section>
       </div>
     </div>
@@ -6028,7 +6042,12 @@
     ficheEl("f-nom_projet").placeholder = exploitation ? "Objet de la demande" : "Nom du projet";
     ficheEl("ao-form-delete").hidden = !ao;
     ficheEl("ao-create-footer").hidden = !!ao;
-    ficheEl("ao-taches-section").hidden = !ao;
+    // Tâches dès la création (2026-11-30) : brouillon créé avec la tuile.
+    ficheEl("ao-taches-section").hidden = false;
+    draftTaches = [];
+    ficheEl("ao-tache-quick-title").value = "";
+    ficheEl("ao-tache-quick-date").value = "";
+    if (!ao) renderDraftTaches();
     ficheEl("ao-contacts-section").hidden = !ao;
     ficheEl("ao-modal-overlay").classList.toggle("is-new", !ao);
     if (ao) {
@@ -6099,13 +6118,28 @@
       return;
     }
     const id = generateId();
+    // Une tâche tapée mais pas encore validée part aussi avec la tuile.
+    const pendingTitle = ficheEl("ao-tache-quick-title").value.trim();
+    const toCreate = pendingTitle
+      ? [...draftTaches, { tache: pendingTitle, echeance: ficheEl("ao-tache-quick-date").value || null }]
+      : draftTaches;
+    const me = currentProfile.display_name;
     try {
-      await addAO({
-        ...values,
-        id,
-        phase: ficheDraftPhase,
-        resultat: resultatForPhase(ficheDraftPhase, values.resultat),
+      await mutateData((data) => {
+        const ao = createAO({
+          ...values,
+          id,
+          phase: ficheDraftPhase,
+          resultat: resultatForPhase(ficheDraftPhase, values.resultat),
+        });
+        data.aos.push(ao);
+        toCreate.forEach((d) => {
+          const t = createTache({ tache: d.tache, echeance: d.echeance, ao_lie: id, assigne_a: [me] });
+          data.taches.push(t);
+          ao.taches_liees = [...(ao.taches_liees || []), t.id];
+        });
       });
+      draftTaches = [];
       const created = appData.aos.find((a) => a.id === id);
       if (created) openAOForm(created);
       else hideAOFiche();
@@ -6955,6 +6989,64 @@
   document.getElementById("btn-new-tache").addEventListener("click", () => openTacheForm(null));
   document.getElementById("ao-taches-add").addEventListener("click", () => {
     if (currentEditingAO) openTacheForm(null, currentEditingAO.id);
+    else alert("Crée d'abord la tuile pour ajouter une tâche détaillée ; le champ rapide ci-dessous fonctionne déjà.");
+  });
+
+  // --- Tâches de la fiche AO : ajout rapide (2026-11-30) ---
+  // Tuile existante : la tâche est créée tout de suite. Nouvelle tuile : elle
+  // reste en brouillon et part avec "Créer l'AO".
+  let draftTaches = [];
+
+  function renderDraftTaches() {
+    const container = document.getElementById("ao-taches-list");
+    container.innerHTML = draftTaches.length
+      ? draftTaches.map((d, i) => `
+          <div class="list-item ao-tache-draft">
+            <div>
+              <div class="list-item-title">${escapeHtml(d.tache)}</div>
+              ${d.echeance ? `<div class="list-item-sub">📅 ${escapeHtml(formatShortDate(d.echeance))}</div>` : ""}
+            </div>
+            <button type="button" class="btn-icon" data-draft-remove="${i}" title="Retirer">✕</button>
+          </div>
+        `).join("") + `<div class="ao-tache-draft-hint">Créées avec la tuile, assignées à toi.</div>`
+      : `<div class="list-item-empty">Aucune tâche. Ajoute-les ici, elles seront créées avec la tuile.</div>`;
+    container.querySelectorAll("[data-draft-remove]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        draftTaches.splice(Number(btn.dataset.draftRemove), 1);
+        renderDraftTaches();
+      });
+    });
+  }
+
+  async function addQuickAOTache() {
+    const titleEl = document.getElementById("ao-tache-quick-title");
+    const dateEl = document.getElementById("ao-tache-quick-date");
+    const tache = titleEl.value.trim();
+    if (!tache) { titleEl.focus(); return; }
+    const echeance = dateEl.value || null;
+    if (!currentEditingAO) {
+      draftTaches.push({ tache, echeance });
+      renderDraftTaches();
+    } else {
+      try {
+        await addTache({ tache, echeance, ao_lie: currentEditingAO.id, assigne_a: [currentProfile.display_name] });
+      } catch (err) {
+        alert("Erreur lors de l'enregistrement : " + err.message);
+        return;
+      }
+    }
+    titleEl.value = "";
+    dateEl.value = "";
+    titleEl.focus();
+  }
+
+  document.getElementById("ao-tache-quick-add").addEventListener("click", addQuickAOTache);
+  ["ao-tache-quick-title", "ao-tache-quick-date"].forEach((id) => {
+    document.getElementById(id).addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault(); // sinon Entrée enverrait le formulaire de l'AO
+      addQuickAOTache();
+    });
   });
 
   // --- Formulaire Tâche (création / édition) ---

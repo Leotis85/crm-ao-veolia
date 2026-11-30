@@ -330,6 +330,12 @@ Un rappel est un petit objet porté par un AO, une Tâche ou un Contact :
   seuls les champs modifiés sont envoyés, sans contrôle de version global,
   pour que deux personnes éditant des champs différents ne s'écrasent pas.
   Un nouvel AO garde un bouton « Créer l'AO ».
+- 2026-11-30 : bloc « Tâches du projet » **dès la création** d'une tuile
+  (tous services), avec un champ d'ajout rapide (titre + échéance, Entrée).
+  Sur une nouvelle tuile, les tâches restent en brouillon et sont créées
+  avec elle (assignées à soi) ; sur une tuile existante, tout de suite.
+  « + Tâche détaillée » ouvre le formulaire complet. Le bloc-notes est
+  réduit (2/5 de la hauteur) au profit des tâches (3/5).
 
 ### 5.3 ToDo (deux niveaux)
 
