@@ -1436,6 +1436,7 @@
   .ao-notes-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .ao-notes-head h3 { margin-bottom: 8px; }
   .ao-notes-hint { font-size: 12px; color: var(--color-text-muted); }
+  .ao-notes-hint.is-shared { color: var(--color-primary); font-weight: 600; }
 
   .fiche-form .fiche-notes {
     flex: 1;
@@ -2757,7 +2758,7 @@
         <div class="ao-notes">
           <div class="ao-notes-head">
             <h3>Bloc-notes</h3>
-            <span class="ao-notes-hint">Prise de notes libre, enregistrée automatiquement</span>
+            <span class="ao-notes-hint" id="ao-notes-hint">Prise de notes libre, enregistrée automatiquement</span>
           </div>
           <textarea id="f-notes" class="fiche-notes" data-ao-key="notes" placeholder="Comptes rendus, échanges, points d'attention, infos en vrac…"></textarea>
         </div>
@@ -3169,7 +3170,7 @@
       <button type="button" class="modal-close" id="solli-accept-close">✕</button>
     </div>
     <form id="solli-accept-form">
-      <p class="motif-modal-intro">Une tuile sera créée dans le pipeline <strong id="solli-accept-service"></strong> (colonne <strong id="solli-accept-phase"></strong>), assignée à toi, rattachée au même contrat, avec le message en bloc-notes.</p>
+      <p class="motif-modal-intro">Une tuile sera créée dans le pipeline <strong id="solli-accept-service"></strong> (colonne <strong id="solli-accept-phase"></strong>), assignée à toi, rattachée au même contrat, avec le message en bloc-notes. Son bloc-notes sera <strong>partagé</strong> avec la tuile d'origine.</p>
       <div class="form-grid">
         <label>Type
           <select id="solli-a-type" required></select>
@@ -5534,8 +5535,30 @@
   document.querySelectorAll("#solli-tabs button").forEach((b) => b.addEventListener("click", () => { solliTab = b.dataset.tab; renderSolliList(); }));
   document.getElementById("solli-hide-closed").addEventListener("change", renderSolliList);
 
+  // Bloc-notes partagé (2026-11-30, migrate_notes_partagees.sql) : la base
+  // recopie le bloc-notes entre les tuiles d'une sollicitation acceptée.
+  function aoNotesPartageesAvec(ao) {
+    const services = new Set();
+    (appData.sollicitations || []).forEach((x) => {
+      if (x.statut !== "Acceptée") return;
+      if (x.source_ao_id === ao.id) services.add(x.to_service);
+      if (x.ao_cree_id === ao.id) services.add(x.from_service);
+    });
+    return [...services].filter(Boolean);
+  }
+
+  function renderAONotesHint(ao) {
+    const hint = ficheEl("ao-notes-hint");
+    const avec = ao ? aoNotesPartageesAvec(ao) : [];
+    hint.classList.toggle("is-shared", !!avec.length);
+    hint.textContent = avec.length
+      ? `🔗 Bloc-notes partagé avec ${avec.join(", ")} (sollicitation acceptée) : ce que tu écris ici apparaît aussi dans leur tuile`
+      : "Prise de notes libre, enregistrée automatiquement";
+  }
+
   // --- Bloc "Sollicitations" de la fiche AO ---
   function renderAOSolliSection(ao) {
+    renderAONotesHint(ao);
     const section = ficheEl("ao-solli-section");
     section.hidden = !ao;
     if (!ao) return;

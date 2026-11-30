@@ -578,6 +578,14 @@ ao_cree_id).
   tuile d'origine (d'où `source_nom`).
 - Fiche AO : bloc « Sollicitations » (envoyées depuis la tuile, avec leur
   statut, et « Issue d'une sollicitation de… » sur la tuile créée).
+- **Bloc-notes partagé** (2026-11-30, `supabase/migrate_notes_partagees.sql`) :
+  les deux tuiles d'une sollicitation acceptée ont le **même bloc-notes**.
+  À l'acceptation, les deux textes sont fusionnés (origine puis tuile
+  créée) ; ensuite toute modification est recopiée par trigger côté base
+  (`sync_notes_partagees`, SECURITY DEFINER), sans que chaque service voie
+  la tuile de l'autre (choix de Mathis : pas de visibilité croisée).
+  Édition simultanée des deux côtés : le dernier enregistrement l'emporte.
+  La fiche l'indique (« 🔗 Bloc-notes partagé avec … »).
 - Pas encore : fil de discussion façon chat (prévu plus tard).
 
 ## 10. Plan de charge (ajouté le 2026-10-07)
