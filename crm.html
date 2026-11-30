@@ -312,6 +312,17 @@
   }
   .solli-badge[hidden], #ao-solli-section[hidden] { display: none; }
   .solli-modal { max-width: 760px; }
+  /* Fenêtre d'envoi (2026-11-30) : plus large, grand champ de message. */
+  .solli-form-modal { max-width: 860px; }
+  .solli-form-row { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .solli-f-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .solli-f-to { flex: 0 0 200px; }
+  .solli-f-objet { flex: 1 1 300px; min-width: 0; }
+  .solli-f-field input, .solli-f-field select { width: 100%; }
+  #solli-f-message {
+    width: 100%; min-height: 260px; resize: vertical;
+    font-size: 14px; line-height: 1.55; padding: 12px 14px;
+  }
   .solli-filter { margin: 10px 0; font-size: 13px; }
   .solli-item { border: 1px solid var(--color-border); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
   .solli-item.is-pending { border-left: 4px solid var(--color-danger); }
@@ -3122,23 +3133,23 @@
 </div>
 
 <div class="modal-overlay" id="solli-form-overlay" hidden>
-  <div class="modal">
+  <div class="modal solli-form-modal">
     <div class="modal-header">
       <h2>Solliciter un autre service</h2>
       <button type="button" class="modal-close" id="solli-form-close">✕</button>
     </div>
     <form id="solli-form">
       <p class="motif-modal-intro">Depuis « <strong id="solli-form-source"></strong> ». Tout le service choisi sera notifié ; la personne qui accepte crée la tuile dans son pipeline.</p>
-      <div class="form-grid">
-        <label>Service sollicité
+      <div class="solli-form-row">
+        <label class="solli-f-field solli-f-to">Service sollicité
           <select id="solli-f-to" required></select>
         </label>
-        <label>Objet
+        <label class="solli-f-field solli-f-objet">Objet
           <input type="text" id="solli-f-objet" required>
         </label>
       </div>
-      <label class="block">Message
-        <textarea id="solli-f-message" rows="4" placeholder="Contexte, besoin, échéance…"></textarea>
+      <label class="solli-f-field">Message
+        <textarea id="solli-f-message" rows="12" placeholder="Contexte, besoin, échéance, interlocuteur côté client…"></textarea>
       </label>
       <div class="modal-footer">
         <span></span>
