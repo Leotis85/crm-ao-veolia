@@ -587,6 +587,20 @@ ao_cree_id).
   la tuile de l'autre (choix de Mathis : pas de visibilité croisée).
   Édition simultanée des deux côtés : le dernier enregistrement l'emporte.
   La fiche l'indique (« 🔗 Bloc-notes partagé avec … »).
+- **« Qui travaille dessus ? »** (2026-12-03, `supabase/migrate_solli_destinataires.sql`) :
+  un seul bloc en haut de la fiche remplace les cases « Assignés » et le
+  bouton « Solliciter ». Personnes du service de la tuile = assignés
+  (comme avant, limité aux gens de ce service). Autres services : cocher =
+  ouvrir la fenêtre de sollicitation (destinataires + objet + message) ;
+  l'état s'affiche à côté (⏳ en attente → destinataires, ✅ acceptée par…,
+  ❌ refusée : motif) ; décocher une sollicitation en attente l'annule.
+  Utilisable dès la création de la tuile (envoyée avec « Créer l'AO »).
+- **Destinataires** (`sollicitations.destinataires`) : une ou plusieurs
+  personnes du service cible (vide = tout le service). Seules elles sont
+  notifiées (📨) et la voient par défaut dans « Reçues » (case pour voir
+  celles des collègues). **Réaffecter** : changer les destinataires tant
+  que c'est en attente (depuis la fiche ou la liste) ; après acceptation,
+  le service cible réaffecte sa propre tuile (ses assignés).
 - Pas encore : fil de discussion façon chat (prévu plus tard).
 
 ## 10. Plan de charge (ajouté le 2026-10-07)

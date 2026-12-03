@@ -507,6 +507,10 @@ create table public.sollicitations (
   contrat_id text references public.contrats (id) on delete set null,
   from_service text not null default '',
   to_service text not null default '',
+  -- Destinataires (2026-12-03, migrate_solli_destinataires.sql) : personnes
+  -- du service cible notifiées ; vide = tout le service. Modifiable
+  -- (réaffectation) tant que la sollicitation est en attente.
+  destinataires text[] not null default '{}',
   objet text not null default '',
   message text not null default '',
   statut text not null default 'En attente'
@@ -976,13 +980,14 @@ begin
 
     if expected is null then
       insert into public.sollicitations (
-        id, source_ao_id, source_nom, contrat_id, from_service, to_service, objet, message,
+        id, source_ao_id, source_nom, contrat_id, from_service, to_service, destinataires, objet, message,
         statut, reponse, created_by, traitee_par, traitee_le, ao_cree_id, last_modified, modified_by
       ) values (
         coalesce(row_id, gen_random_uuid()::text),
         nullif(row_data->>'source_ao_id', ''), coalesce(row_data->>'source_nom', ''),
         nullif(row_data->>'contrat_id', ''),
         coalesce(row_data->>'from_service', ''), coalesce(row_data->>'to_service', ''),
+        public.jsonb_text_array_lenient(row_data->'destinataires'),
         coalesce(row_data->>'objet', ''), coalesce(row_data->>'message', ''),
         coalesce(nullif(row_data->>'statut', ''), 'En attente'), coalesce(row_data->>'reponse', ''),
         caller_name, coalesce(row_data->>'traitee_par', ''),
@@ -994,6 +999,7 @@ begin
         source_ao_id = nullif(row_data->>'source_ao_id', ''),
         source_nom = coalesce(row_data->>'source_nom', ''),
         contrat_id = nullif(row_data->>'contrat_id', ''),
+        destinataires = public.jsonb_text_array_lenient(row_data->'destinataires'),
         objet = coalesce(row_data->>'objet', ''),
         message = coalesce(row_data->>'message', ''),
         statut = coalesce(nullif(row_data->>'statut', ''), 'En attente'),
