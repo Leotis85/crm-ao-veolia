@@ -2386,7 +2386,7 @@
   <span class="app-title">VEOLIA CRM</span>
   <nav id="main-nav">
     <button data-screen="accueil" class="active">Accueil</button>
-    <button data-screen="pipeline">Pipeline</button>
+    <button data-screen="pipeline">Suivi agence</button>
     <button data-screen="contrats">Contrathèque</button>
     <button data-screen="plan-charge">Plan de charge</button>
     <button data-screen="todo">ToDo</button>
@@ -2457,7 +2457,7 @@
   </section>
 
   <section class="screen" id="screen-pipeline">
-    <h1>Pipeline</h1>
+    <h1>Suivi agence</h1>
     <div class="pipeline-service-tabs" id="pipeline-service-tabs" hidden></div>
     <div class="toolbar">
       <button type="button" class="btn-primary" id="btn-new-ao">+ Nouvel AO</button>
@@ -2992,7 +2992,7 @@
         <section class="ao-taches" id="contrat-aos-section" hidden>
           <div class="ao-notes-head">
             <h3>AO liés</h3>
-            <button type="button" class="btn-secondary btn-small" id="contrat-new-avenant-ao">+ Lancer un avenant dans le pipeline</button>
+            <button type="button" class="btn-secondary btn-small" id="contrat-new-avenant-ao">+ Lancer un avenant dans le suivi agence</button>
           </div>
           <div class="list-panel" id="contrat-aos-list"></div>
         </section>
@@ -3172,7 +3172,7 @@
       <button type="button" class="modal-close" id="solli-accept-close">✕</button>
     </div>
     <form id="solli-accept-form">
-      <p class="motif-modal-intro">Une tuile sera créée dans le pipeline <strong id="solli-accept-service"></strong> (colonne <strong id="solli-accept-phase"></strong>), assignée à toi, rattachée au même contrat, avec le message en bloc-notes. Son bloc-notes sera <strong>partagé</strong> avec la tuile d'origine.</p>
+      <p class="motif-modal-intro">Une tuile sera créée dans le suivi agence <strong id="solli-accept-service"></strong> (colonne <strong id="solli-accept-phase"></strong>), assignée à toi, rattachée au même contrat, avec le message en bloc-notes. Son bloc-notes sera <strong>partagé</strong> avec la tuile d'origine.</p>
       <div class="form-grid">
         <label>Type
           <select id="solli-a-type" required></select>

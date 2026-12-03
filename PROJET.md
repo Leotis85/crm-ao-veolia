@@ -312,7 +312,7 @@ Un rappel est un petit objet porté par un AO, une Tâche ou un Contact :
 - Rappels actifs du jour (issus des AO, tâches, contacts).
 - Points critiques : tâches en priorité Haute (flags rouges).
 
-### 5.2 Pipeline
+### 5.2 Pipeline (onglet « Suivi agence » depuis le 2026-12-03)
 - Depuis le 2026-11-11 : colonnes Gagné / Perdu / Abandonné repliées par
   défaut (clic sur l'en-tête pour déplier ; on peut toujours y déposer une
   carte repliée), code couleur par priorité (voir `priorite` §4.1).
