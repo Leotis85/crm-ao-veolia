@@ -228,11 +228,13 @@ changer).
 **Prochaine échéance** (calculée, `contratProchaineEcheance`) : date de fin
 (ou début + durée) ; si tacite reconduction et date passée, on ajoute la
 durée de reconduction jusqu'à tomber dans le futur ; échéance passée sans
-moyen de la recalculer = « À vérifier ». **À renégocier** = contrat actif
-dont l'échéance tombe dans les `alerte_mois` à venir. Écran Contrathèque
-(liste triée par échéance, filtres statut / secteur / prestation / à
-renégocier) + fiche pleine page avec bouton Enregistrer ; les fiches
-entreprise listent aussi leurs contrats.
+moyen de la recalculer = « À vérifier ». Écran Contrathèque (liste triée
+par **nom d'affaire**, filtres statut / secteur / prestation) + fiche pleine
+page avec bouton Enregistrer ; les fiches entreprise listent aussi leurs
+contrats. **2026-12-03 : la notion « À renégocier » et ses alertes sont
+supprimées** (filtre, compteur 🔔, badges, champ « Alerte (mois avant) » de
+la fiche, KPI du reporting Exploitation) ; la liste n'est plus triée par
+échéance. La colonne `alerte_mois` reste en base, plus lue ni écrite.
 
 **Liens pipeline ↔ contrathèque (2026-11-12, `supabase/migrate_ao_contrat.sql`)** :
 - `aos.contrat_id` : contrat auquel se rattache un AO de type Avenant
@@ -248,8 +250,8 @@ entreprise listent aussi leurs contrats.
 
 **Renégociations (2026-11-12)** : le bloc « Renégociations à venir » de
 l'accueil a été retiré le 2026-11-13 (illisible) ; les contrats à
-renégocier restent dans la Contrathèque (filtre « à renégocier ») et le
-plan de charge. Bouton « Lancer le renouvellement » (bandeau de la fiche contrat)
+renégocier restaient dans la Contrathèque (filtre supprimé le 2026-12-03,
+voir plus haut). Bouton « Lancer le renouvellement » (bandeau de la fiche contrat)
 qui crée l'AO « Renouvellement » en « A venir », même nom d'affaire,
 rattaché au contrat, prise d'effet = lendemain de l'échéance ; tant que cet
 AO est en cours, le contrat est marqué « Renouvellement en cours » et le

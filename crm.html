@@ -2546,7 +2546,6 @@
       <select id="filter-contrat-statut"></select>
       <select id="filter-contrat-secteur"></select>
       <select id="filter-contrat-prestation"></select>
-      <label class="checkbox-inline"><input type="checkbox" id="filter-contrat-renego"> À renégocier</label>
       <button type="button" class="btn-primary" id="btn-new-contrat">+ Nouveau contrat</button>
       <button type="button" class="btn-secondary" id="btn-import-contrats">⬆ Importer…</button>
     </div>
@@ -2978,9 +2977,6 @@
           </label>
           <label class="ao-field">Durée reconduction (mois)
             <input type="number" id="f-k-duree_reconduction_mois" min="0" placeholder="—">
-          </label>
-          <label class="ao-field" title="Combien de mois avant l'échéance la renégociation doit apparaître">Alerte (mois avant)
-            <input type="number" id="f-k-alerte_mois" min="0" placeholder="6">
           </label>
         </section>
 
@@ -4053,6 +4049,8 @@
   }
 
   // Contrat actif dont l'échéance tombe dans sa fenêtre d'alerte.
+  // Alertes "à renégocier" retirées le 2026-12-03 (demande de Mathis) :
+  // plus utilisée par l'interface, gardée pour mémoire.
   function contratARenegocier(c) {
     if (c.statut !== "Actif") return false;
     const { date } = contratProchaineEcheance(c);
@@ -7974,7 +7972,6 @@
                 <div class="list-item-title">${escapeHtml(c.nom || "(sans nom)")}</div>
                 <div class="list-item-sub">${escapeHtml([c.amo_id === e.id ? "AMO / BE" : "Syndic", (c.prestations || []).join(" "), c.statut, ech.date ? "échéance " + formatDate(ech.date) : ""].filter(Boolean).join(" · "))}</div>
               </div>
-              ${ech.cls === "echeance-renego" ? `<span class="echeance-badge echeance-renego">À renégocier</span>` : ""}
             </div>
           `;
         }).join("")
@@ -8098,7 +8095,7 @@
   // eux, on valide d'un coup).
   // ---------------------------------------------------------------------
 
-  const contratFilters = { search: "", statut: "Actif", secteur: "", prestation: "", renego: false };
+  const contratFilters = { search: "", statut: "Actif", secteur: "", prestation: "" };
   let currentEditingContrat = null;
   let contratFormSnapshot = null;
   let formAvenants = [];
@@ -8116,10 +8113,8 @@
     if (c.statut !== "Actif") return { label: "", cls: "", date };
     const months = Math.round(daysBetweenKeys(localDateKey(new Date()), date) / 30.44);
     const when = months <= 0 ? "ce mois-ci" : `dans ${months} mois`;
-    if (contratARenegocier(c)) {
-      return contratRenouvellementEnCours(c)
-        ? { label: `Renouvellement en cours · ${when}`, cls: "echeance-encours", date }
-        : { label: `À renégocier · ${when}`, cls: "echeance-renego", date };
+    if (contratRenouvellementEnCours(c)) {
+      return { label: `Renouvellement en cours · ${when}`, cls: "echeance-encours", date };
     }
     return { label: when, cls: "", date };
   }
@@ -8135,7 +8130,6 @@
     if (contratFilters.statut && c.statut !== contratFilters.statut) return false;
     if (contratFilters.secteur && c.secteur !== contratFilters.secteur) return false;
     if (contratFilters.prestation && !(c.prestations || []).includes(contratFilters.prestation)) return false;
-    if (contratFilters.renego && !contratARenegocier(c)) return false;
     const words = normalizeSearchText(contratFilters.search).split(/\s+/).filter(Boolean);
     if (words.length) {
       const hay = contratSearchHaystack(c);
@@ -8162,23 +8156,15 @@
 
   function renderContrats() {
     renderContratFilters();
+    // Tri simple par nom d'affaire (2026-12-03), plus par échéance.
     const list = (appData.contrats || []).filter(contratMatchesFilters)
       .map((c) => ({ c, ech: contratEcheanceBadge(c) }))
-      .sort((a, b) => (a.ech.date || "9999").localeCompare(b.ech.date || "9999") || (a.c.nom || "").localeCompare(b.c.nom || ""));
+      .sort((a, b) => (a.c.nom || "").localeCompare(b.c.nom || "", "fr", { sensitivity: "base", numeric: true }));
     const total = list.reduce((sum, x) => sum + (Number(x.c.montant) || 0), 0);
-    const nbRenego = (appData.contrats || []).filter(contratARenegocier).length;
     document.getElementById("contrats-summary").innerHTML = `
       <span><strong>${list.length}</strong> contrat${list.length > 1 ? "s" : ""}</span>
       ${total ? `<span>CA annuel total <strong>${formatEuros(total)}</strong></span>` : ""}
-      ${nbRenego ? `<button type="button" class="contrats-renego-link" id="contrats-renego-link">🔔 ${nbRenego} à renégocier</button>` : ""}
     `;
-    const link = document.getElementById("contrats-renego-link");
-    if (link) link.addEventListener("click", () => {
-      contratFilters.renego = true;
-      contratFilters.statut = "Actif";
-      document.getElementById("filter-contrat-renego").checked = true;
-      renderContrats();
-    });
 
     const tbody = document.getElementById("contrats-tbody");
     tbody.innerHTML = list.length
@@ -8213,7 +8199,6 @@
   document.getElementById("filter-contrat-statut").addEventListener("change", (e) => { contratFilters.statut = e.target.value; renderContrats(); });
   document.getElementById("filter-contrat-secteur").addEventListener("change", (e) => { contratFilters.secteur = e.target.value; renderContrats(); });
   document.getElementById("filter-contrat-prestation").addEventListener("change", (e) => { contratFilters.prestation = e.target.value; renderContrats(); });
-  document.getElementById("filter-contrat-renego").addEventListener("change", (e) => { contratFilters.renego = e.target.checked; renderContrats(); });
   document.getElementById("btn-new-contrat").addEventListener("click", () => openContratForm(null));
 
   // --- Fiche contrat ---
@@ -8247,7 +8232,6 @@
       date_fin: kEl("f-k-date_fin").value || null,
       reconduction: kEl("f-k-reconduction").value,
       duree_reconduction_mois: numOrNull(kEl("f-k-duree_reconduction_mois").value),
-      alerte_mois: numOrNull(kEl("f-k-alerte_mois").value) ?? 6,
       ao_origine_id: kEl("f-k-ao_origine_id").value || null,
       notes: kEl("f-k-notes").value,
       avenants: formAvenants
@@ -8284,7 +8268,6 @@
     populateSelect(kEl("f-k-reconduction"), CONTRAT_RECONDUCTIONS, "— Non renseignée —");
     kEl("f-k-reconduction").value = data.reconduction || "";
     kEl("f-k-duree_reconduction_mois").value = data.duree_reconduction_mois ?? "";
-    kEl("f-k-alerte_mois").value = data.alerte_mois ?? 6;
     const aos = [...appData.aos].sort((a, b) => (a.nom_projet || "").localeCompare(b.nom_projet || ""));
     kEl("f-k-ao_origine_id").innerHTML = `<option value="">— Aucun —</option>`
       + aos.map((a) => `<option value="${a.id}">${escapeHtml(a.nom_projet || "(sans nom)")}</option>`).join("");
@@ -9675,7 +9658,6 @@
       total,
       moyenne: actifs.length ? total / actifs.length : 0,
       avenants: actifs.reduce((s, c) => s + (c.avenants || []).length, 0),
-      aRenegocier: actifs.filter(contratARenegocier).length,
       echeancesAnnee,
       parSecteur: group((c) => c.secteur, [...SECTEUR_OPTIONS, "Non renseigné"]),
       parTypeClient: group((c) => c.type_client, [...TYPE_CLIENT_OPTIONS, "Non renseigné"]),
@@ -9717,7 +9699,6 @@
       [formatEuros(r.total) || "0 €", "CA annuel", "total des contrats actifs"],
       [formatEuros(r.moyenne) || "0 €", "CA annuel moyen", "par contrat"],
       [String(r.echeancesAnnee), `Échéances en ${new Date().getFullYear()}`, "contrats arrivant à terme cette année"],
-      [String(r.aRenegocier), "À renégocier", "dans leur fenêtre d'alerte"],
     ].map(([value, label, sub]) => `
       <div class="stat-card">
         <div class="stat-value">${escapeHtml(value)}</div>
