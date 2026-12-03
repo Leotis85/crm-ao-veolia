@@ -304,6 +304,16 @@
   body.read-only #ao-form :is(input, select, textarea),
   body.read-only #contrat-form :is(input, select, textarea) { background: transparent; }
 
+  /* --- Agenda Google (2026-12-03) --- */
+  #btn-agenda[hidden] { display: none; }
+  .agenda-modal { max-width: 720px; }
+  .agenda-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .agenda-row label { flex: 0 0 150px; font-size: 13px; font-weight: 600; }
+  .agenda-row input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 12px; }
+  .agenda-steps { font-size: 13px; line-height: 1.6; padding-left: 20px; }
+  .agenda-warning { font-size: 12px; color: #92400e; background: #fef3c7; padding: 6px 10px; border-radius: 6px; }
+  .agenda-error { font-size: 13px; color: var(--color-danger); }
+
   /* --- Sollicitations entre services (2026-11-28) --- */
   #btn-sollicitations { position: relative; }
   .solli-badge {
@@ -2423,6 +2433,7 @@
     <button data-screen="reporting">Reporting</button>
   </nav>
   <div class="header-actions">
+    <button type="button" id="btn-agenda" title="Abonner Google Agenda aux remises et visites">📅 Agenda</button>
     <button type="button" id="btn-sollicitations" title="Sollicitations entre services">📨 <span id="solli-badge" class="solli-badge" hidden></span></button>
     <select id="view-as" title="Voir l'outil comme un autre profil (aperçu en lecture seule, tes droits ne changent pas)" hidden></select>
     <div class="user-wrap">
@@ -3220,6 +3231,29 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="agenda-modal-overlay" hidden>
+  <div class="modal agenda-modal">
+    <div class="modal-header">
+      <h2>Agenda commun dans Google Agenda</h2>
+      <button type="button" class="modal-close" id="agenda-modal-close">✕</button>
+    </div>
+    <p class="motif-modal-intro">Les <strong>remises d'offre</strong> et les <strong>visites</strong> des AO en cours, mises à jour automatiquement (Google rafraîchit en général toutes les quelques heures ; lecture seule).</p>
+    <div id="agenda-body"></div>
+    <ol class="agenda-steps">
+      <li>Copie une des adresses ci-dessus.</li>
+      <li>Dans Google Agenda, à gauche : <strong>+</strong> à côté de « Autres agendas » → <strong>À partir de l'URL</strong>.</li>
+      <li>Colle l'adresse → <strong>Ajouter l'agenda</strong>. Il apparaît sous « Autres agendas » (tu peux changer sa couleur).</li>
+    </ol>
+    <p class="agenda-warning">⚠️ Ces adresses donnent accès à l'agenda sans mot de passe : ne les partage qu'avec l'équipe.</p>
+    <div class="modal-footer">
+      <button type="button" class="btn-danger btn-small" id="agenda-regen" hidden>Régénérer les adresses</button>
+      <div class="modal-footer-right">
+        <button type="button" class="btn-secondary" id="agenda-modal-ok">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="motif-modal-overlay" hidden>
   <div class="modal">
     <div class="modal-header">
@@ -3908,6 +3942,8 @@
 
   function applyRoleUI() {
     const readOnly = !canWrite();
+    // Agenda : l'adresse secrète n'est pas pour les visiteurs.
+    document.getElementById("btn-agenda").hidden = !["admin", "direction", "membre"].includes(realRole());
     document.body.classList.toggle("read-only", readOnly);
     const banner = document.getElementById("readonly-banner");
     banner.hidden = !readOnly;
@@ -3948,7 +3984,7 @@
   // Ferme les fiches / formulaires ouverts avant de changer de vue.
   function closeAllEditors() {
     if (typeof isFicheOpen === "function" && isFicheOpen()) hideAOFiche();
-    ["tache-modal-overlay", "contact-modal-overlay", "motif-modal-overlay", "solli-list-overlay", "solli-form-overlay", "solli-accept-overlay"].forEach((id) => {
+    ["tache-modal-overlay", "contact-modal-overlay", "motif-modal-overlay", "agenda-modal-overlay", "solli-list-overlay", "solli-form-overlay", "solli-accept-overlay"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.hidden = true;
     });
@@ -5568,6 +5604,62 @@
   // seulement pour un client Habitat, vidé à l'enregistrement sinon.
   const SYNDIC_ROLES = ["Syndic / Gestionnaire"];
   const SYNDIC_TYPE_CLIENT = "Habitat";
+
+  // ---------------------------------------------------------------------
+  // Agenda commun Google Agenda (2026-12-03, migrate_agenda.sql +
+  // supabase/functions/agenda) : adresse iCal secrète à laquelle Google
+  // Agenda s'abonne (« À partir de l'URL »).
+  // ---------------------------------------------------------------------
+  const AGENDA_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/agenda`;
+
+  function randomToken() {
+    const bytes = new Uint8Array(18);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function renderAgendaModal() {
+    const body = document.getElementById("agenda-body");
+    body.innerHTML = `<div class="solli-empty">Chargement…</div>`;
+    const { data, error } = await supabaseClient.from("agenda_config").select("token").eq("id", true).maybeSingle();
+    if (error || !data) {
+      body.innerHTML = `<p class="agenda-error">L'agenda n'est pas encore activé (migration <code>supabase/migrate_agenda.sql</code> à exécuter, puis la fonction <code>agenda</code> à déployer).</p>`;
+      document.getElementById("agenda-regen").hidden = true;
+      return;
+    }
+    const base = `${AGENDA_FUNCTION_URL}?token=${encodeURIComponent(data.token)}`;
+    const rows = [["Tous les AO", base], ...AO_SERVICES.map((svc) => [`Seulement ${svc}`, `${base}&service=${encodeURIComponent(svc)}`])];
+    body.innerHTML = rows.map(([label, url], i) => `
+      <div class="agenda-row">
+        <label for="agenda-url-${i}">${escapeHtml(label)}</label>
+        <input type="text" id="agenda-url-${i}" value="${escapeHtml(url)}" readonly>
+        <button type="button" class="btn-secondary btn-small" data-copy="agenda-url-${i}">Copier</button>
+      </div>
+    `).join("");
+    body.querySelectorAll("[data-copy]").forEach((btn) => btn.addEventListener("click", async () => {
+      const input = document.getElementById(btn.dataset.copy);
+      input.select();
+      try { await navigator.clipboard.writeText(input.value); } catch (e) { document.execCommand("copy"); }
+      btn.textContent = "Copié ✓";
+      setTimeout(() => { btn.textContent = "Copier"; }, 1500);
+    }));
+    document.getElementById("agenda-regen").hidden = realRole() !== "admin";
+  }
+
+  document.getElementById("btn-agenda").addEventListener("click", () => {
+    document.getElementById("agenda-modal-overlay").hidden = false;
+    renderAgendaModal();
+  });
+  ["agenda-modal-close", "agenda-modal-ok"].forEach((id) => document.getElementById(id).addEventListener("click", () => {
+    document.getElementById("agenda-modal-overlay").hidden = true;
+  }));
+  document.getElementById("agenda-regen").addEventListener("click", async () => {
+    if (!confirm("Régénérer les adresses ? Les agendas déjà ajoutés dans Google Agenda cesseront d'être mis à jour : chacun devra ajouter la nouvelle adresse.")) return;
+    const { error } = await supabaseClient.from("agenda_config")
+      .update({ token: randomToken(), updated_at: new Date().toISOString() }).eq("id", true);
+    if (error) { alert("Erreur : " + error.message); return; }
+    renderAgendaModal();
+  });
 
   // ---------------------------------------------------------------------
   // Sollicitations entre services (2026-11-28, migrate_sollicitations.sql).

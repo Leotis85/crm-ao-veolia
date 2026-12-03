@@ -662,6 +662,33 @@ create trigger fusion_notes_acceptation_trigger
 
 
 -- ---------------------------------------------------------------------------
+-- 4 quater. Agenda commun Google Agenda (2026-12-03, migrate_agenda.sql) :
+-- jeton secret de l'adresse iCal servie par supabase/functions/agenda.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.agenda_config (
+  id boolean primary key default true constraint agenda_config_singleton check (id),
+  token text not null default encode(gen_random_bytes(18), 'hex'),
+  updated_at timestamptz not null default now()
+);
+
+insert into public.agenda_config (id) values (true) on conflict (id) do nothing;
+
+alter table public.agenda_config enable row level security;
+
+drop policy if exists agenda_config_select on public.agenda_config;
+create policy agenda_config_select on public.agenda_config
+  for select to authenticated
+  using (public.can_write());
+
+drop policy if exists agenda_config_update on public.agenda_config;
+create policy agenda_config_update on public.agenda_config
+  for update to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+
+-- ---------------------------------------------------------------------------
 -- 5. Statut global (indicatif uniquement — la concurrence réelle est gérée
 -- par enregistrement via save_crm_data, pas par cette table).
 -- ---------------------------------------------------------------------------

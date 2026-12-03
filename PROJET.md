@@ -637,6 +637,24 @@ ao_cree_id).
   le service cible réaffecte sa propre tuile (ses assignés).
 - Pas encore : fil de discussion façon chat (prévu plus tard).
 
+### 9 quinquies. Agenda commun Google Agenda (2026-12-03)
+
+Abonnement iCal, sans API Google (la DSI l'avait refusée pour Drive) :
+Google Agenda → « Autres agendas » → « À partir de l'URL » (testé OK sur
+un compte Veolia). Contenu (choix de Mathis) : **remises d'offre et visites
+des AO en cours**, agenda **commun** à l'équipe (option `&service=Commerce`
+/ `Travaux`). Événements sur la journée, titre « Remise – Nom (Service) »,
+assignés et lieu en description. Google rafraîchit à son rythme (souvent
+plusieurs heures) ; lecture seule.
+- Fonction Supabase `supabase/functions/agenda/index.ts` (Deno), déployée
+  depuis le Dashboard (Edge Functions → Via Editor), **« Enforce JWT
+  Verification » décoché** (Google n'envoie pas d'en-tête). Lit la base avec
+  la clé service_role fournie automatiquement.
+- Jeton secret dans `agenda_config` (`supabase/migrate_agenda.sql`) :
+  lisible par l'équipe (pas les visiteurs), régénérable par l'admin.
+- App : bouton « 📅 Agenda » de l'en-tête (adresses à copier + marche à
+  suivre ; « Régénérer les adresses » pour l'admin).
+
 ## 10. Plan de charge (ajouté le 2026-10-07)
 
 Nouvel écran "Plan de charge" (nav principale) : un Gantt horizontal par
