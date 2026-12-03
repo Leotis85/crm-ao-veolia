@@ -541,7 +541,8 @@
 
   .home-kpis {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* 4 à 6 indicateurs selon le profil (2026-12-03). */
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
     gap: 14px;
     margin-bottom: 18px;
   }
@@ -600,6 +601,15 @@
   .kind-visite { --kind: #2563eb; }
   .kind-effet { --kind: #16a34a; }
   .kind-tache { --kind: #f59e0b; }
+  .kind-echeance { --kind: #7c3aed; }
+  /* Accueil par profil (2026-12-03) : bandeau de suivi par service. */
+  .home-pipe-row + .home-pipe-row { margin-top: 12px; }
+  .home-pipe-service { font-size: 12px; font-weight: 700; color: var(--color-text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .03em; }
+  .home-solli { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; border-left: 3px solid var(--color-danger); background: var(--color-bg); margin-bottom: 6px; }
+  .home-solli:hover { background: var(--color-border); }
+  .home-solli-title { font-size: 13px; font-weight: 600; }
+  .home-solli-sub { font-size: 12px; color: var(--color-text-muted); }
+  #home-solli-card[hidden] { display: none; }
 
   .home-day { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--color-border); }
   .home-day:first-child { border-top: none; padding-top: 0; }
@@ -2405,7 +2415,7 @@
   <span class="app-title">VEOLIA CRM</span>
   <nav id="main-nav">
     <button data-screen="accueil" class="active">Accueil</button>
-    <button data-screen="pipeline">Suivi agence</button>
+    <button data-screen="pipeline">Suivi activité</button>
     <button data-screen="contrats">Contrathèque</button>
     <button data-screen="plan-charge">Plan de charge</button>
     <button data-screen="todo">ToDo</button>
@@ -2444,12 +2454,7 @@
     <div class="home-grid">
       <section class="home-card home-agenda-card">
         <h2 class="home-card-title">Mes 14 prochains jours</h2>
-        <div class="home-legend">
-          <span class="kind-remise"><i></i>Remise</span>
-          <span class="kind-visite"><i></i>Visite</span>
-          <span class="kind-effet"><i></i>Prise d'effet</span>
-          <span class="kind-tache"><i></i>Tâche</span>
-        </div>
+        <div class="home-legend" id="home-legend"></div>
         <div id="home-agenda"></div>
       </section>
 
@@ -2462,21 +2467,26 @@
           </form>
         </section>
 
+        <section class="home-card" id="home-solli-card">
+          <h2 class="home-card-title">Sollicitations à traiter <span class="todo-group-count" id="home-solli-count">0</span></h2>
+          <div id="home-solli"></div>
+        </section>
+
         <section class="home-card">
-          <h2 class="home-card-title">En attente de réponse <span class="todo-group-count" id="home-attente-count">0</span></h2>
+          <h2 class="home-card-title"><span id="home-attente-title">En attente</span> <span class="todo-group-count" id="home-attente-count">0</span></h2>
           <div id="home-attente"></div>
         </section>
       </div>
     </div>
 
     <section class="home-card home-pipeline-card">
-      <h2 class="home-card-title">Mon pipeline</h2>
-      <div class="home-pipeline" id="home-pipeline"></div>
+      <h2 class="home-card-title">Mon suivi</h2>
+      <div id="home-pipeline"></div>
     </section>
   </section>
 
   <section class="screen" id="screen-pipeline">
-    <h1 id="pipeline-title">Suivi agence</h1>
+    <h1 id="pipeline-title">Suivi activité</h1>
     <div class="pipeline-service-tabs" id="pipeline-service-tabs" hidden></div>
     <div class="toolbar">
       <button type="button" class="btn-primary" id="btn-new-ao">+ Nouvel AO</button>
@@ -3008,7 +3018,7 @@
         <section class="ao-taches" id="contrat-aos-section" hidden>
           <div class="ao-notes-head">
             <h3>AO liés</h3>
-            <button type="button" class="btn-secondary btn-small" id="contrat-new-avenant-ao">+ Lancer un avenant dans le suivi agence</button>
+            <button type="button" class="btn-secondary btn-small" id="contrat-new-avenant-ao">+ Lancer un avenant dans le suivi activité</button>
           </div>
           <div class="list-panel" id="contrat-aos-list"></div>
         </section>
@@ -4655,13 +4665,38 @@
     return label.charAt(0).toUpperCase() + label.slice(1);
   }
 
+  // Services "à soi" pour l'accueil : ceux du profil, + Direction pour le
+  // rôle direction ; à défaut (admin sans service…), ceux de mes tuiles.
+  function homeServices(mine) {
+    const list = [...effectiveServices()];
+    if (effectiveRole() === "direction" && !list.includes("Direction")) list.unshift("Direction");
+    mine.forEach((a) => { const svc = aoServiceOf(a); if (svc && !list.includes(svc)) list.push(svc); });
+    return list.filter((x) => SERVICE_OPTIONS.includes(x));
+  }
+
+  // Ouvre le suivi sur un service, filtré sur mes tuiles.
+  function homeOpenService(svc) {
+    if (svc && availablePipelineServices().includes(svc)) activePipelineService = svc;
+    homeOpenPipeline();
+  }
+
+  // Accueil adapté au profil (2026-12-03) : indicateurs AO (Commerce /
+  // Travaux) et / ou demandes (Exploitation / Direction) selon mes services,
+  // sollicitations à traiter, agenda avec les échéances des demandes, et un
+  // bandeau de suivi par service.
   function renderAccueil() {
     if (!currentProfile) return;
     const me = homeMe();
     const todayKey = localDateKey(new Date());
+    const in7 = addDaysToKey(todayKey, 7);
     const agendaEnd = addDaysToKey(todayKey, HOME_AGENDA_DAYS - 1);
-    const aos = mesAOs();
-    const enCours = aos.filter((a) => a.resultat === "En cours");
+    const mine = mesAOs();
+    const enCoursAll = mine.filter((a) => a.resultat === "En cours");
+    const enCours = enCoursAll.filter((a) => !isAODemande(a));
+    const demandes = enCoursAll.filter(isAODemande);
+    const services = homeServices(enCoursAll);
+    const showAO = services.some((x) => AO_SERVICES.includes(x)) || enCours.length > 0;
+    const showDemandes = services.some(isDemandeService) || demandes.length > 0;
     const avantRemise = enCours.filter((a) => {
       const idx = PHASE_OPTIONS.indexOf(a.phase);
       return idx === -1 || idx < PHASE_POST_REMISE_INDEX;
@@ -4669,27 +4704,47 @@
     const taches = mesTaches(appData.taches).filter((t) => !isTacheDone(t));
     const enRetard = taches.filter((t) => t.echeance && t.echeance < todayKey);
     const aujourdhui = taches.filter((t) => t.echeance === todayKey);
-    const attente = enCours.filter((a) => a.phase === "attente_reponse")
-      .map((a) => ({ ao: a, depuis: a.date_remise ? daysBetweenKeys(a.date_remise, todayKey) : null }))
-      .sort((x, y) => (y.depuis ?? -1) - (x.depuis ?? -1));
-    const remises7 = avantRemise.filter((a) => a.date_remise && a.date_remise >= todayKey && a.date_remise <= addDaysToKey(todayKey, 7));
+    const remises7 = avantRemise.filter((a) => a.date_remise && a.date_remise >= todayKey && a.date_remise <= in7);
+    const demRetard = demandes.filter((a) => a.date_echeance && a.date_echeance < todayKey);
+    const dem7 = demandes.filter((a) => a.date_echeance && a.date_echeance >= todayKey && a.date_echeance <= in7);
+    // En attente : AO en attente de réponse (depuis la remise) + demandes en
+    // attente (client / interne).
+    const attente = [
+      ...enCours.filter((a) => a.phase === "attente_reponse")
+        .map((a) => ({ ao: a, depuis: a.date_remise ? daysBetweenKeys(a.date_remise, todayKey) : null, demande: false })),
+      ...demandes.filter((a) => a.phase === "demande_attente" || a.phase === "direction_attente")
+        .map((a) => ({ ao: a, depuis: a.date_demande ? daysBetweenKeys(a.date_demande, todayKey) : null, demande: true })),
+    ].sort((x, y) => (y.depuis ?? -1) - (x.depuis ?? -1));
+    const sollis = canWrite() ? (appData.sollicitations || []).filter((x) =>
+      x.statut === "En attente" && solliMine(x, "to_service") && (!effectiveServices().length || solliPourMoi(x))) : [];
 
     // En-tête
     const prenom = (me || "").split(/\s+/)[0];
     const dateLabel = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     document.getElementById("home-hello").textContent = `Bonjour ${prenom}`;
     document.getElementById("home-date").textContent = dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1);
+    const mainService = services.find((x) => availablePipelineServices().includes(x)) || "";
+    document.getElementById("home-new-ao").textContent = isDemandeService(mainService) ? "+ Demande" : "+ AO";
+    document.getElementById("home-new-ao").dataset.service = mainService;
 
     // Indicateurs
     const montant = enCours.reduce((sum, a) => sum + (Number(a.valeur_estimee) || 0), 0);
     const proches = remises7.filter((a) => a.date_remise <= addDaysToKey(todayKey, 1)).length;
-    const aRelancer = attente.filter((x) => x.depuis !== null && x.depuis > HOME_RELANCE_DAYS).length;
-    const kpis = [
-      { id: "aos", tone: "teal", value: enCours.length, label: "AO en cours", sub: montant ? formatEuros(montant) : "" },
-      { id: "remises", tone: remises7.length ? "amber" : "teal", value: remises7.length, label: "Remises ≤ 7 jours", sub: proches ? `${proches} aujourd'hui ou demain` : "" },
-      { id: "taches", tone: enRetard.length ? "red" : "teal", value: taches.length, label: "Tâches ouvertes", sub: enRetard.length ? `dont ${enRetard.length} en retard` : "aucune en retard" },
-      { id: "attente", tone: aRelancer ? "amber" : "teal", value: attente.length, label: "En attente de réponse", sub: aRelancer ? `${aRelancer} à relancer (> ${HOME_RELANCE_DAYS} j)` : "" },
-    ];
+    const aRelancer = attente.filter((x) => !x.demande && x.depuis !== null && x.depuis > HOME_RELANCE_DAYS).length;
+    const kpis = [];
+    if (showAO) {
+      kpis.push({ id: "aos", tone: "teal", value: enCours.length, label: "AO en cours", sub: montant ? formatEuros(montant) : "" });
+      kpis.push({ id: "remises", tone: remises7.length ? "amber" : "teal", value: remises7.length, label: "Remises ≤ 7 jours", sub: proches ? `${proches} aujourd'hui ou demain` : "" });
+    }
+    if (showDemandes) {
+      kpis.push({ id: "demandes", tone: demRetard.length ? "red" : "teal", value: demandes.length, label: "Demandes en cours", sub: demRetard.length ? `dont ${demRetard.length} en retard` : "" });
+      kpis.push({ id: "echeances", tone: dem7.length ? "amber" : "teal", value: dem7.length, label: "Échéances ≤ 7 jours", sub: "demandes" });
+    }
+    kpis.push({ id: "taches", tone: enRetard.length ? "red" : "teal", value: taches.length, label: "Tâches ouvertes", sub: enRetard.length ? `dont ${enRetard.length} en retard` : "aucune en retard" });
+    kpis.push({ id: "attente", tone: aRelancer ? "amber" : "teal", value: attente.length, label: "En attente", sub: aRelancer ? `${aRelancer} AO à relancer (> ${HOME_RELANCE_DAYS} j)` : "" });
+    if (canWrite()) {
+      kpis.push({ id: "sollis", tone: sollis.length ? "red" : "teal", value: sollis.length, label: "Sollicitations à traiter", sub: sollis.length ? "adressées à toi" : "rien en attente" });
+    }
     const kpiEl = document.getElementById("home-kpis");
     kpiEl.innerHTML = kpis.map((k) => `
       <button type="button" class="home-kpi tone-${k.tone}" data-kpi="${k.id}">
@@ -4700,29 +4755,47 @@
     `).join("");
     kpiEl.querySelectorAll("[data-kpi]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (btn.dataset.kpi === "taches") homeOpenTodo();
+        const id = btn.dataset.kpi;
+        if (id === "taches") homeOpenTodo();
+        else if (id === "sollis") openSolliList("recues");
+        else if (id === "demandes" || id === "echeances") homeOpenService(services.find(isDemandeService));
+        else if (id === "aos" || id === "remises") homeOpenService(services.find((x) => AO_SERVICES.includes(x)));
         else homeOpenPipeline();
       });
     });
 
-    // Agenda : remises, visites, prises d'effet de mes AO + échéances de mes
-    // tâches, sur les 14 prochains jours.
+    // Agenda : remises, visites, prises d'effet de mes AO, échéances de mes
+    // demandes, échéances de mes tâches, sur les 14 prochains jours.
+    const KINDS = {
+      remise: "Remise", visite: "Visite", effet: "Prise d'effet", echeance: "Échéance demande", tache: "Tâche",
+    };
+    const inRange = (k) => k && k >= todayKey && k <= agendaEnd;
     const events = [];
     enCours.forEach((a) => {
-      const inRange = (k) => k && k >= todayKey && k <= agendaEnd;
-      if (inRange(a.date_remise) && avantRemise.includes(a)) events.push({ date: a.date_remise, kind: "remise", label: "Remise", ao: a });
-      if (inRange(a.date_visite)) events.push({ date: a.date_visite, kind: "visite", label: "Visite", ao: a });
+      if (inRange(a.date_remise) && avantRemise.includes(a)) events.push({ date: a.date_remise, kind: "remise", ao: a });
+      if (inRange(a.date_visite)) events.push({ date: a.date_visite, kind: "visite", ao: a });
     });
-    aos.forEach((a) => {
-      if (a.date_prise_effet && a.date_prise_effet >= todayKey && a.date_prise_effet <= agendaEnd && a.resultat !== "Perdu" && a.resultat !== "Abandonné") {
-        events.push({ date: a.date_prise_effet, kind: "effet", label: "Prise d'effet", ao: a });
+    mine.filter((a) => !isAODemande(a)).forEach((a) => {
+      if (inRange(a.date_prise_effet) && a.resultat !== "Perdu" && a.resultat !== "Abandonné") {
+        events.push({ date: a.date_prise_effet, kind: "effet", ao: a });
       }
     });
-    taches.forEach((t) => {
-      if (t.echeance && t.echeance > todayKey && t.echeance <= agendaEnd) events.push({ date: t.echeance, kind: "tache", label: "Tâche", tache: t });
+    demandes.forEach((a) => {
+      if (inRange(a.date_echeance)) events.push({ date: a.date_echeance, kind: "echeance", ao: a });
     });
-    const ORDER = { remise: 0, visite: 1, effet: 2, tache: 3 };
+    taches.forEach((t) => {
+      if (t.echeance && t.echeance > todayKey && t.echeance <= agendaEnd) events.push({ date: t.echeance, kind: "tache", tache: t });
+    });
+    const ORDER = { remise: 0, visite: 1, effet: 2, echeance: 3, tache: 4 };
     events.sort((x, y) => x.date.localeCompare(y.date) || ORDER[x.kind] - ORDER[y.kind]);
+    // Légende : seulement les types utiles à ce profil.
+    const legendKinds = [
+      ...(showAO ? ["remise", "visite", "effet"] : []),
+      ...(showDemandes ? ["echeance"] : []),
+      "tache",
+    ];
+    document.getElementById("home-legend").innerHTML = legendKinds
+      .map((k) => `<span class="kind-${k}"><i></i>${KINDS[k]}</span>`).join("");
     const byDay = new Map();
     events.forEach((e) => {
       if (!byDay.has(e.date)) byDay.set(e.date, []);
@@ -4737,13 +4810,13 @@
               ${list.map((e) => e.tache ? `
                 <div class="home-event kind-tache" data-tache="${e.tache.id}">
                   <input type="checkbox" class="home-event-check" data-tache="${e.tache.id}" title="Marquer comme terminée">
-                  <span class="home-event-kind">${e.label}</span>
+                  <span class="home-event-kind">${KINDS.tache}</span>
                   <span class="home-event-title">${escapeHtml(e.tache.tache || "(sans titre)")}</span>
                 </div>
               ` : `
                 <div class="home-event kind-${e.kind}" data-ao="${e.ao.id}">
                   <span class="home-event-dot"></span>
-                  <span class="home-event-kind">${e.label}</span>
+                  <span class="home-event-kind">${KINDS[e.kind]}</span>
                   <span class="home-event-title">${escapeHtml(e.ao.nom_projet || "(sans nom)")}</span>
                   ${e.ao.priorite === "Haute" ? `<span class="badge-prio prio-haute">Haute</span>` : ""}
                 </div>
@@ -4788,20 +4861,41 @@
       : `<div class="home-empty">Rien en retard ni pour aujourd'hui. 👌</div>`;
     wireTacheItemEvents(tachesEl);
 
-    // AO en attente de réponse, du plus ancien au plus récent.
-    const attenteEl = document.getElementById("home-attente");
-    document.getElementById("home-attente-count").textContent = attente.length;
-    attenteEl.innerHTML = attente.length
-      ? attente.map(({ ao, depuis }) => `
-          <div class="home-wait${depuis !== null && depuis > HOME_RELANCE_DAYS ? " is-late" : ""}" data-ao="${ao.id}">
-            <div class="home-wait-main">
-              <div class="home-wait-title">${escapeHtml(ao.nom_projet || "(sans nom)")}</div>
-              <div class="home-wait-sub">${escapeHtml([entrepriseNom(ao.syndic_id || ao.maitre_ouvrage_id), ao.valeur_estimee ? formatEuros(ao.valeur_estimee) : ""].filter(Boolean).join(" · "))}</div>
+    // Sollicitations adressées à moi, en attente.
+    document.getElementById("home-solli-card").hidden = !canWrite();
+    document.getElementById("home-solli-count").textContent = sollis.length;
+    const solliEl = document.getElementById("home-solli");
+    solliEl.innerHTML = sollis.length
+      ? sollis.sort((a, b) => (a.created_at || "").localeCompare(b.created_at || "")).map((x) => `
+          <div class="home-solli" data-solli="${x.id}">
+            <div>
+              <div class="home-solli-title">${escapeHtml(x.objet || "(sans objet)")}</div>
+              <div class="home-solli-sub">${escapeHtml(`${x.from_service} · ${x.created_by} · ${formatDateTime(x.created_at)}`)}</div>
             </div>
-            <span class="home-wait-age">${depuis === null ? "remise ?" : depuis <= 0 ? "remis aujourd'hui" : `remis il y a ${depuis} j`}</span>
           </div>
         `).join("")
-      : `<div class="home-empty">Aucun AO en attente de réponse.</div>`;
+      : `<div class="home-empty">Aucune sollicitation en attente.</div>`;
+    solliEl.querySelectorAll("[data-solli]").forEach((row) => row.addEventListener("click", () => openSolliList("recues")));
+
+    // En attente : AO (depuis la remise) et demandes (depuis la demande).
+    const attenteEl = document.getElementById("home-attente");
+    document.getElementById("home-attente-title").textContent = showAO && !showDemandes ? "En attente de réponse" : "En attente";
+    document.getElementById("home-attente-count").textContent = attente.length;
+    attenteEl.innerHTML = attente.length
+      ? attente.map(({ ao, depuis, demande }) => `
+          <div class="home-wait${!demande && depuis !== null && depuis > HOME_RELANCE_DAYS ? " is-late" : ""}" data-ao="${ao.id}">
+            <div class="home-wait-main">
+              <div class="home-wait-title">${escapeHtml(ao.nom_projet || "(sans nom)")}</div>
+              <div class="home-wait-sub">${escapeHtml(demande
+                ? [aoServiceOf(ao), ao.type, ao.date_echeance ? `échéance ${formatDate(ao.date_echeance)}` : ""].filter(Boolean).join(" · ")
+                : [entrepriseNom(ao.syndic_id), ao.valeur_estimee ? formatEuros(ao.valeur_estimee) : ""].filter(Boolean).join(" · "))}</div>
+            </div>
+            <span class="home-wait-age">${demande
+              ? (depuis === null ? "demande" : `demandée il y a ${depuis} j`)
+              : (depuis === null ? "remise ?" : depuis <= 0 ? "remis aujourd'hui" : `remis il y a ${depuis} j`)}</span>
+          </div>
+        `).join("")
+      : `<div class="home-empty">Rien en attente.</div>`;
     attenteEl.querySelectorAll("[data-ao]").forEach((row) => {
       row.addEventListener("click", () => {
         const ao = appData.aos.find((a) => a.id === row.dataset.ao);
@@ -4809,25 +4903,41 @@
       });
     });
 
-    // Bandeau pipeline : mes AO en cours par phase (hors phases finales).
-    const phases = PHASES.map((p) => p.id).filter((id) => !AO_TERMINAL_PHASES.includes(id));
+    // Bandeau de suivi : une ligne par service, avec ses propres colonnes
+    // (hors phases finales). Un AO sans service compte en Commerce.
     const pipeEl = document.getElementById("home-pipeline");
-    pipeEl.innerHTML = phases.map((id) => {
-      const list = enCours.filter((a) => a.phase === id);
-      if (!list.length && (id === "execution" || id === "negociation" || EXPLOITATION_PHASES.includes(id) || DIRECTION_PHASES.includes(id))) return "";
-      const sum = list.reduce((s, a) => s + (Number(a.valeur_estimee) || 0), 0);
+    const rows = services.filter((x) => availablePipelineServices().includes(x)).map((svc) => {
+      const tiles = enCoursAll.filter((a) => (aoServiceOf(a) || "Commerce") === svc);
+      const phases = pipelinePhasesFor(svc).filter((id) => !AO_TERMINAL_PHASES.includes(id));
+      const steps = phases.map((id) => {
+        const list = tiles.filter((a) => pipelineColumnFor(a.phase, svc) === id);
+        const sum = list.reduce((acc, a) => acc + (Number(a.valeur_estimee) || 0), 0);
+        return `
+          <button type="button" class="home-pipe-step${list.length ? "" : " is-empty"}" data-svc="${escapeHtml(svc)}">
+            <span class="home-pipe-count">${list.length}</span>
+            <span class="home-pipe-label">${escapeHtml(phaseLabel(id, svc))}</span>
+            <span class="home-pipe-sum">${sum ? formatEuros(sum) : "&nbsp;"}</span>
+          </button>
+        `;
+      }).join("");
       return `
-        <button type="button" class="home-pipe-step${list.length ? "" : " is-empty"}">
-          <span class="home-pipe-count">${list.length}</span>
-          <span class="home-pipe-label">${escapeHtml(phaseLabel(id))}</span>
-          <span class="home-pipe-sum">${sum ? formatEuros(sum) : "&nbsp;"}</span>
-        </button>
+        <div class="home-pipe-row">
+          ${services.length > 1 ? `<div class="home-pipe-service">${escapeHtml(svc)}</div>` : ""}
+          <div class="home-pipeline">${steps}</div>
+        </div>
       `;
-    }).join("");
-    pipeEl.querySelectorAll(".home-pipe-step").forEach((b) => b.addEventListener("click", homeOpenPipeline));
+    });
+    pipeEl.innerHTML = rows.length ? rows.join("") : `<div class="home-empty">Aucun suivi pour ton profil.</div>`;
+    pipeEl.querySelectorAll(".home-pipe-step").forEach((b) => b.addEventListener("click", () => homeOpenService(b.dataset.svc)));
   }
 
-  document.getElementById("home-new-ao").addEventListener("click", () => { showScreen("pipeline"); openAOForm(null); });
+  document.getElementById("home-new-ao").addEventListener("click", (event) => {
+    const svc = event.currentTarget.dataset.service;
+    if (svc && availablePipelineServices().includes(svc)) activePipelineService = svc;
+    showScreen("pipeline");
+    renderPipeline();
+    openAOForm(null, undefined, svc ? { service: [svc] } : {});
+  });
   document.getElementById("home-new-tache").addEventListener("click", () => openTacheForm(null));
   document.getElementById("home-new-contact").addEventListener("click", () => openContactForm(null));
   document.getElementById("home-quick-task").addEventListener("submit", async (event) => {

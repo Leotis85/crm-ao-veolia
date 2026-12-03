@@ -299,6 +299,17 @@ Un rappel est un petit objet porté par un AO, une Tâche ou un Contact :
 
 ### 5.1 Écran d'accueil (récap)
 
+> **Accueil par profil (2026-12-03)** : l'accueil s'adapte aux services de
+> la personne (ceux du profil, + Direction pour le rôle direction, + ceux de
+> ses tuiles). Indicateurs AO (AO en cours, remises ≤ 7 j) pour Commerce /
+> Travaux, indicateurs demandes (demandes en cours dont en retard,
+> échéances ≤ 7 j) pour Exploitation / Direction, toujours tâches ouvertes,
+> « En attente » (AO en attente de réponse + demandes en attente) et
+> « Sollicitations à traiter » (adressées à moi). Agenda : + échéances des
+> demandes (légende limitée aux types utiles). Bloc « Sollicitations à
+> traiter ». Bandeau « Mon suivi » : une ligne par service avec ses propres
+> colonnes. Bouton « + AO » / « + Demande » selon le service principal.
+
 > Refonte du 2026-11-16 : accueil **personnel** (seulement mes AO, où je suis
 > assigné, et mes tâches). Bandeau d'en-tête (bonjour + date, boutons + AO /
 > + Tâche / + Contact), 4 indicateurs cliquables (AO en cours + montant,
