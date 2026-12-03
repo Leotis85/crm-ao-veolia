@@ -5610,7 +5610,8 @@
   // supabase/functions/agenda) : adresse iCal secrète à laquelle Google
   // Agenda s'abonne (« À partir de l'URL »).
   // ---------------------------------------------------------------------
-  const AGENDA_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/agenda`;
+  // Fonction déployée sous le nom "calendar" (code : supabase/functions/agenda).
+  const AGENDA_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/calendar`;
 
   function randomToken() {
     const bytes = new Uint8Array(18);

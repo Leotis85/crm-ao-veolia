@@ -647,6 +647,7 @@ des AO en cours**, agenda **commun** à l'équipe (option `&service=Commerce`
 assignés et lieu en description. Google rafraîchit à son rythme (souvent
 plusieurs heures) ; lecture seule.
 - Fonction Supabase `supabase/functions/agenda/index.ts` (Deno), déployée
+  **sous le nom `calendar`** (URL `…/functions/v1/calendar`),
   depuis le Dashboard (Edge Functions → Via Editor), **« Enforce JWT
   Verification » décoché** (Google n'envoie pas d'en-tête). Lit la base avec
   la clé service_role fournie automatiquement.

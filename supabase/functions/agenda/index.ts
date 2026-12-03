@@ -2,7 +2,8 @@
 // (remises d'offre + visites des AO en cours), auquel Google Agenda
 // s'abonne via « Autres agendas → À partir de l'URL ».
 //
-//   https://<projet>.supabase.co/functions/v1/agenda?token=<jeton>
+//   https://<projet>.supabase.co/functions/v1/calendar?token=<jeton>
+//   (déployée sous le nom "calendar" dans le Dashboard le 2026-12-03)
 //   + &service=Commerce (ou Travaux) pour ne garder qu'un service.
 //
 // Le jeton est dans public.agenda_config (supabase/migrate_agenda.sql) : sans
