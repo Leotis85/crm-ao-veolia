@@ -557,6 +557,25 @@ service), toujours **rattachée à un contrat** de la contrathèque
   n'apparaissent pas dans le pipeline Exploitation.
 - Membres Exploitation : `profiles.service = {Exploitation}`.
 
+### 9 ter bis. Onglet Direction (2026-12-03)
+
+Onglet de navigation « Direction » (à côté de « Suivi agence ») : pipeline
+des **demandes de la direction** sur les sujets de l'agence. Même mécanique
+que les demandes Exploitation (`aos` avec `service = {Direction}`,
+`DEMANDE_SERVICE_CONFIG` dans crm.html) :
+- Colonnes : Nouvelle demande → En cours → En attente → Terminée /
+  Abandonnée (ids `direction_*`, résultats propres « Terminée » /
+  « Abandonnée »).
+- Types : Demande d'information, Analyse / étude, Action à mener, Point de
+  suivi, Autre. Contrat facultatif, pas de demandeur client ; champs d'AO
+  masqués comme pour l'Exploitation.
+- Visible par admin / direction / visiteur et les membres ayant le service
+  Direction ; absent du Suivi agence, du plan de charge et du reporting.
+- « Direction » est un service sollicitable dans « Qui travaille
+  dessus ? » (destinataires : rôle direction + service Direction), et la
+  direction sollicite les autres services de la même façon.
+- Aucune migration : `service` est un texte libre.
+
 ### 9 quater. Passerelle entre services : sollicitations (2026-11-28, `supabase/migrate_sollicitations.sql`)
 
 Depuis n'importe quelle tuile (AO ou demande Exploitation), bouton

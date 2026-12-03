@@ -1087,6 +1087,8 @@
   .kanban-column.end-abandonne { border-top: 3px solid #fab219; }
   .kanban-column.end-demande_traitee { border-top: 3px solid #0ca30c; }
   .kanban-column.end-demande_sans_suite { border-top: 3px solid #898781; }
+  .kanban-column.end-direction_terminee { border-top: 3px solid #0ca30c; }
+  .kanban-column.end-direction_abandonnee { border-top: 3px solid #898781; }
 
   .kanban-column.collapsed {
     flex: 0 0 46px;
@@ -1380,6 +1382,8 @@
   .ao-step-end.end-abandonne:hover, .ao-step-end.end-abandonne.current { background: #fab219; border-color: #fab219; color: #1c1f26; }
   .ao-step-end.end-demande_traitee:hover, .ao-step-end.end-demande_traitee.current { background: #0ca30c; border-color: #0ca30c; color: #fff; }
   .ao-step-end.end-demande_sans_suite:hover, .ao-step-end.end-demande_sans_suite.current { background: #898781; border-color: #898781; color: #fff; }
+  .ao-step-end.end-direction_terminee:hover, .ao-step-end.end-direction_terminee.current { background: #0ca30c; border-color: #0ca30c; color: #fff; }
+  .ao-step-end.end-direction_abandonnee:hover, .ao-step-end.end-direction_abandonnee.current { background: #898781; border-color: #898781; color: #fff; }
 
   .ao-fiche-body {
     flex: 1;
@@ -2402,6 +2406,7 @@
   <nav id="main-nav">
     <button data-screen="accueil" class="active">Accueil</button>
     <button data-screen="pipeline">Suivi agence</button>
+    <button data-screen="direction">Direction</button>
     <button data-screen="contrats">Contrathèque</button>
     <button data-screen="plan-charge">Plan de charge</button>
     <button data-screen="todo">ToDo</button>
@@ -2472,7 +2477,7 @@
   </section>
 
   <section class="screen" id="screen-pipeline">
-    <h1>Suivi agence</h1>
+    <h1 id="pipeline-title">Suivi agence</h1>
     <div class="pipeline-service-tabs" id="pipeline-service-tabs" hidden></div>
     <div class="toolbar">
       <button type="button" class="btn-primary" id="btn-new-ao">+ Nouvel AO</button>
@@ -3717,6 +3722,12 @@
     { id: "demande_attente", label: "En attente (client / interne)" },
     { id: "demande_traitee", label: "Traitée" },
     { id: "demande_sans_suite", label: "Sans suite" },
+    // Direction (2026-12-03) : demandes de la direction.
+    { id: "direction_nouvelle", label: "Nouvelle demande" },
+    { id: "direction_en_cours", label: "En cours" },
+    { id: "direction_attente", label: "En attente" },
+    { id: "direction_terminee", label: "Terminée" },
+    { id: "direction_abandonnee", label: "Abandonnée" },
   ];
   const PHASE_OPTIONS = PHASES.map((p) => p.id);
   // Colonnes affichées par onglet de service (2026-11-11) : chaque pipeline a
@@ -3726,6 +3737,7 @@
     Commerce: ["a_venir", "a_faire", "etude", "negociation", "attente_reponse", "gagne", "perdu", "abandonne"],
     Travaux: ["a_venir", "a_faire", "etude", "attente_reponse", "execution", "gagne", "perdu", "abandonne"],
     Exploitation: ["demande_nouvelle", "demande_en_cours", "demande_attente", "demande_traitee", "demande_sans_suite"],
+    Direction: ["direction_nouvelle", "direction_en_cours", "direction_attente", "direction_terminee", "direction_abandonnee"],
   };
   const PHASE_LABEL_OVERRIDES_BY_SERVICE = {
     Travaux: { gagne: "Facturé / Fini" },
@@ -3739,8 +3751,9 @@
   const PRE_ETUDE_PHASES = ["a_venir", "a_faire"];
   // Phases finales : boutons à part dans la fiche AO, colonnes repliables
   // dans le pipeline.
-  const AO_TERMINAL_PHASES = ["gagne", "perdu", "abandonne", "demande_traitee", "demande_sans_suite"];
+  const AO_TERMINAL_PHASES = ["gagne", "perdu", "abandonne", "demande_traitee", "demande_sans_suite", "direction_terminee", "direction_abandonnee"];
   const EXPLOITATION_PHASES = ["demande_nouvelle", "demande_en_cours", "demande_attente", "demande_traitee", "demande_sans_suite"];
+  const DIRECTION_PHASES = ["direction_nouvelle", "direction_en_cours", "direction_attente", "direction_terminee", "direction_abandonnee"];
   const PHASE_FALLBACK_COLUMN = { negociation: "attente_reponse", execution: "gagne" };
   function pipelinePhasesFor(service) {
     return PIPELINE_PHASES_BY_SERVICE[service] || PHASE_OPTIONS;
@@ -3782,6 +3795,8 @@
     // comme un AO gagné / perdu (accueil, reporting Commerce / Travaux).
     demande_traitee: "Traitée",
     demande_sans_suite: "Sans suite",
+    direction_terminee: "Terminée",
+    direction_abandonnee: "Abandonnée",
     // Travaux : l'Exécution compte comme "En cours" (2026-11-13), l'AO ne
     // devient Gagné qu'en "Facturé / Fini".
   };
@@ -3804,7 +3819,8 @@
   // d'un service donné (assignés de la fiche, destinataires d'une sollicitation).
   let KNOWN_PROFILES = [];
   function peopleOfService(svc) {
-    return KNOWN_PROFILES.filter((p) => !svc || (p.service || []).includes(svc)).map((p) => p.display_name);
+    return KNOWN_PROFILES.filter((p) => !svc || (p.service || []).includes(svc)
+      || (svc === "Direction" && p.role === "direction")).map((p) => p.display_name);
   }
 
   async function loadKnownUsers() {
@@ -3849,7 +3865,7 @@
   }
 
   // Services "à soi" : ceux du profil, ou tous pour qui voit tout.
-  const ALL_SERVICES = ["Commerce", "Travaux", "Exploitation"];
+  const ALL_SERVICES = ["Commerce", "Travaux", "Exploitation", "Direction"];
   function myServices() {
     return canSeeAll() ? ALL_SERVICES : effectiveServices();
   }
@@ -3859,6 +3875,7 @@
   function screenAllowed(name) {
     if (name === "todo") return effectiveRole() !== "visiteur";
     if (name === "plan-charge") return myServices().some((s) => s === "Commerce" || s === "Travaux");
+    if (name === "direction") return myServices().includes("Direction");
     return true;
   }
 
@@ -3964,13 +3981,28 @@
   // Types de demande (Exploitation, 2026-11-27), stockés dans aos.type.
   const DEMANDE_TYPE_OPTIONS = ["Réclamation", "Dépannage / Intervention", "Demande de devis", "Question contractuelle", "Autre"];
   const DEMANDE_RESULTAT_OPTIONS = ["En cours", "Traitée", "Sans suite"];
+  // Direction (2026-12-03) : demandes de la direction sur les sujets de
+  // l'agence ; mêmes mécanismes que les demandes Exploitation, contrat
+  // facultatif, pas de demandeur client.
+  const DIRECTION_TYPE_OPTIONS = ["Demande d'information", "Analyse / étude", "Action à mener", "Point de suivi", "Autre"];
+  const DIRECTION_RESULTAT_OPTIONS = ["En cours", "Terminée", "Abandonnée"];
+  // Services à "demandes" (pas d'AO commercial) : réglages par service.
+  const DEMANDE_SERVICE_CONFIG = {
+    Exploitation: { types: DEMANDE_TYPE_OPTIONS, resultats: DEMANDE_RESULTAT_OPTIONS, phase: "demande_nouvelle", contratObligatoire: true, demandeur: true },
+    Direction: { types: DIRECTION_TYPE_OPTIONS, resultats: DIRECTION_RESULTAT_OPTIONS, phase: "direction_nouvelle", contratObligatoire: false, demandeur: false },
+  };
+  function isDemandeService(svc) {
+    return !!DEMANDE_SERVICE_CONFIG[svc];
+  }
   // Prestations d'un contrat ET types de marché d'un AO : une seule liste,
   // pour qu'un AO gagné se retrouve tel quel dans le contrat (et l'inverse
   // pour un renouvellement / avenant). Une valeur hors liste déjà
   // enregistrée reste affichée (cochée) dans les fiches pour ne pas être perdue.
   const PRESTATION_OPTIONS = ["P1", "P2", "P3", "P5", "PFI", "R1", "R2", "CPE"];
   const TYPE_MARCHE_OPTIONS = PRESTATION_OPTIONS;
-  const SERVICE_OPTIONS = ["Commerce", "Travaux", "Exploitation"];
+  const SERVICE_OPTIONS = ["Commerce", "Travaux", "Exploitation", "Direction"];
+  // Onglets de "Suivi agence" (la Direction a son propre onglet de navigation).
+  const AGENCE_SERVICES = ["Commerce", "Travaux", "Exploitation"];
   // Services qui ont un plan de charge / des KPI d'AO (pas l'Exploitation).
   const AO_SERVICES = ["Commerce", "Travaux"];
   const RESULTAT_OPTIONS = ["En cours", "Gagné", "Perdu", "Abandonné"];
@@ -4188,7 +4220,7 @@
       taches_liees: [],
       ...partial,
     });
-    if (!PRE_ETUDE_PHASES.includes(ao.phase) && !ao.date_entree_etude && !isAOExploitation(ao)) {
+    if (!PRE_ETUDE_PHASES.includes(ao.phase) && !ao.date_entree_etude && !isAODemande(ao)) {
       ao.date_entree_etude = localDateKey(new Date());
     }
     if (ao.phase === "execution" && !ao.date_debut_exe) ao.date_debut_exe = localDateKey(new Date());
@@ -4371,7 +4403,7 @@
       Object.assign(record, changes);
       // Première sortie de "A venir" / "A faire" -> pose la date de départ du
       // plan de charge, une seule fois (reste modifiable à la main ensuite).
-      if (!PRE_ETUDE_PHASES.includes(record.phase) && !record.date_entree_etude && !isAOExploitation(record)) {
+      if (!PRE_ETUDE_PHASES.includes(record.phase) && !record.date_entree_etude && !isAODemande(record)) {
         record.date_entree_etude = localDateKey(new Date());
       }
       // Passage en Exécution (Travaux) -> début d'exécution, une seule fois.
@@ -4788,7 +4820,7 @@
     const pipeEl = document.getElementById("home-pipeline");
     pipeEl.innerHTML = phases.map((id) => {
       const list = enCours.filter((a) => a.phase === id);
-      if (!list.length && (id === "execution" || id === "negociation" || EXPLOITATION_PHASES.includes(id))) return "";
+      if (!list.length && (id === "execution" || id === "negociation" || EXPLOITATION_PHASES.includes(id) || DIRECTION_PHASES.includes(id))) return "";
       const sum = list.reduce((s, a) => s + (Number(a.valeur_estimee) || 0), 0);
       return `
         <button type="button" class="home-pipe-step${list.length ? "" : " is-empty"}">
@@ -4833,6 +4865,8 @@
   // un seul service (voir §9 PROJET.md) : la vue Kanban en affiche un à la
   // fois plutôt que de les mélanger.
   let activePipelineService = "";
+  // "agence" (Suivi agence : Commerce / Travaux / Exploitation) ou "Direction".
+  let pipelineScope = "agence";
 
   function availablePipelineServices() {
     if (!currentProfile) return [];
@@ -4842,7 +4876,10 @@
 
   function renderPipelineServiceTabs() {
     const wrap = document.getElementById("pipeline-service-tabs");
-    const available = availablePipelineServices();
+    document.getElementById("pipeline-title").textContent = pipelineScope === "Direction" ? "Direction" : "Suivi agence";
+    const available = pipelineScope === "Direction"
+      ? availablePipelineServices().filter((x) => x === "Direction")
+      : availablePipelineServices().filter((x) => AGENCE_SERVICES.includes(x));
     if (available.length < 2) {
       wrap.hidden = true;
       activePipelineService = available[0] || "";
@@ -4907,7 +4944,7 @@
     const aoServices = ao.service || [];
     if (activePipelineService && aoServices.length && !aoServices.includes(activePipelineService)) return false;
     // Un AO sans service apparaît partout… sauf dans les demandes Exploitation.
-    if (activePipelineService === "Exploitation" && !aoServices.length) return false;
+    if (isDemandeService(activePipelineService) && !aoServices.length) return false;
     if (pipelineFilters.type_client && ao.type_client !== pipelineFilters.type_client) return false;
     if (pipelineFilters.type_marche && !(ao.type_marche || []).includes(pipelineFilters.type_marche)) return false;
     if (pipelineFilters.assigne_a && !ao.assigne_a.includes(pipelineFilters.assigne_a)) return false;
@@ -4931,7 +4968,7 @@
   function renderAOCard(ao) {
     const phaseIndex = PHASE_OPTIONS.indexOf(ao.phase);
     const showDeadline = phaseIndex === -1 || phaseIndex < PHASE_POST_REMISE_INDEX;
-    const demande = isAOExploitation(ao);
+    const demande = isAODemande(ao);
     const days = demande
       ? (AO_TERMINAL_PHASES.includes(ao.phase) ? null : daysBetween(ao.date_echeance))
       : (showDeadline ? daysBetween(ao.date_remise) : null);
@@ -4961,7 +4998,7 @@
     renderPipelineServiceTabs();
     renderPipelineFilters();
     document.getElementById("btn-new-ao").textContent =
-      activePipelineService === "Exploitation" ? "+ Nouvelle demande" : "+ Nouvel AO";
+      isDemandeService(activePipelineService) ? "+ Nouvelle demande" : "+ Nouvel AO";
     const board = document.getElementById("kanban-board");
     const filtered = appData.aos.filter(aoMatchesFilters);
 
@@ -4975,7 +5012,7 @@
           <div class="kanban-column-header" ${collapsible ? `data-toggle="${id}" title="${collapsed ? "Déplier" : "Replier"} la colonne"` : ""}>
             <span>${collapsible ? (collapsed ? "▸ " : "▾ ") : ""}${escapeHtml(label)}</span>
             <span class="kanban-column-header-right">
-              ${collapsible ? "" : `<button type="button" class="kanban-add" data-add-phase="${escapeHtml(id)}" title="${activePipelineService === "Exploitation" ? "Nouvelle demande" : "Nouvel AO"} dans « ${escapeHtml(label)} »">+</button>`}
+              ${collapsible ? "" : `<button type="button" class="kanban-add" data-add-phase="${escapeHtml(id)}" title="${isDemandeService(activePipelineService) ? "Nouvelle demande" : "Nouvel AO"} dans « ${escapeHtml(label)} »">+</button>`}
               <span class="badge-type">${cards.length}</span>
             </span>
           </div>
@@ -5391,7 +5428,8 @@
     const contratId = ficheEl("f-contrat_id").value;
     const travaux = ficheService === "Travaux";
     const exploitation = ficheService === "Exploitation";
-    ficheEl("f-contrat_id-wrap").hidden = !exploitation && (travaux || !AO_TYPES_AVEC_CONTRAT.includes(type)) && !contratId;
+    // Demandes (Exploitation, Direction) : champ Contrat toujours affiché.
+    ficheEl("f-contrat_id-wrap").hidden = !isDemandeService(ficheService) && (travaux || !AO_TYPES_AVEC_CONTRAT.includes(type)) && !contratId;
     const warning = ficheEl("f-contrat-warning");
     warning.hidden = !(!contratId && (exploitation || (type === "Avenant" && !travaux)));
     warning.textContent = exploitation ? "Une demande doit être rattachée à un contrat." : "Un avenant doit être rattaché à un contrat.";
@@ -5539,7 +5577,7 @@
   function openAOFromAnywhere(ao) {
     const svc = aoServiceOf(ao);
     if (svc && availablePipelineServices().includes(svc)) activePipelineService = svc;
-    showScreen("pipeline");
+    showScreen(svc === "Direction" ? "direction" : "pipeline");
     renderPipeline();
     openAOForm(ao);
   }
@@ -5791,7 +5829,8 @@
 
   // --- Traitement ---
   function solliDefaultsFor(x) {
-    if (x.to_service === "Exploitation") return { types: DEMANDE_TYPE_OPTIONS, type: DEMANDE_TYPE_OPTIONS[0], phase: "demande_nouvelle" };
+    const cfg = DEMANDE_SERVICE_CONFIG[x.to_service];
+    if (cfg) return { types: cfg.types, type: cfg.types[0], phase: cfg.phase };
     if (x.to_service === "Travaux") return { types: TYPE_AO_OPTIONS, type: "Proposition travaux", phase: "a_faire" };
     return { types: TYPE_AO_OPTIONS, type: x.contrat_id ? "Avenant" : "Sollicitation directe", phase: "a_faire" };
   }
@@ -5848,7 +5887,7 @@
           contrat_id: rec.contrat_id || null,
           assigne_a: [me],
           notes,
-          ...(rec.to_service === "Exploitation" ? { date_demande: localDateKey(new Date()) } : {}),
+          ...(isDemandeService(rec.to_service) ? { date_demande: localDateKey(new Date()) } : {}),
         }));
         Object.assign(rec, { statut: "Acceptée", traitee_par: me, traitee_le: new Date().toISOString(), ao_cree_id: newId });
         stamp(rec);
@@ -5905,6 +5944,10 @@
   function isAOExploitation(ao) {
     return (ao.service || []).includes("Exploitation");
   }
+  // Demande (Exploitation ou Direction) : pas d'AO commercial.
+  function isAODemande(ao) {
+    return (ao.service || []).some(isDemandeService);
+  }
 
   // Service de l'AO ouvert dans la fiche (2026-11-13 : plus de champ, un
   // nouvel AO prend le service de l'onglet du pipeline, un AO existant
@@ -5915,12 +5958,14 @@
   // (ou déjà renseignées), champs "contrat" pour les autres.
   function updateAOServiceFields() {
     const travaux = ficheService === "Travaux";
-    const exploitation = ficheService === "Exploitation";
+    const demande = isDemandeService(ficheService);
     ficheEl("f-exe-wrap").hidden = !travaux
       && !ficheEl("f-date_debut_exe").value && !ficheEl("f-date_fin_exe").value;
-    document.querySelectorAll("#ao-form .ao-commerce-only").forEach((el) => { el.hidden = travaux || exploitation; });
-    document.querySelectorAll("#ao-form .ao-hide-exploitation").forEach((el) => { el.hidden = exploitation; });
-    document.querySelectorAll("#ao-form .ao-exploitation-only").forEach((el) => { el.hidden = !exploitation; });
+    document.querySelectorAll("#ao-form .ao-commerce-only").forEach((el) => { el.hidden = travaux || demande; });
+    document.querySelectorAll("#ao-form .ao-hide-exploitation").forEach((el) => { el.hidden = demande; });
+    document.querySelectorAll("#ao-form .ao-exploitation-only").forEach((el) => { el.hidden = !demande; });
+    // Demandeur (contact client) : Exploitation seulement.
+    ficheEl("f-demandeur_id").closest("label").hidden = !(DEMANDE_SERVICE_CONFIG[ficheService] || {}).demandeur;
     updateAOSyndicField();
     updateAOContratField();
   }
@@ -5942,7 +5987,7 @@
   }
 
   function updateAOSyndicField() {
-    ficheEl("f-syndic_id-wrap").hidden = ficheService === "Exploitation"
+    ficheEl("f-syndic_id-wrap").hidden = isDemandeService(ficheService)
       || ficheEl("f-type_client").value !== SYNDIC_TYPE_CLIENT;
   }
 
@@ -6227,22 +6272,23 @@
     const data = ao || {
       assigne_a: [currentProfile.display_name],
       service: newService ? [newService] : [],
-      // Demande Exploitation : datée du jour, type par défaut "Réclamation".
-      ...(newService === "Exploitation" ? { date_demande: localDateKey(new Date()), type: DEMANDE_TYPE_OPTIONS[0] } : {}),
+      // Demande (Exploitation, Direction) : datée du jour, premier type par défaut.
+      ...(isDemandeService(newService) ? { date_demande: localDateKey(new Date()), type: DEMANDE_SERVICE_CONFIG[newService].types[0] } : {}),
       ...presetData,
     };
     // Le service décide des listes (types, résultats) avant de remplir la fiche.
     const svc = (data.service && data.service[0]) || "";
-    const exploitation = svc === "Exploitation";
-    ficheDraftPhase = (!ao && presetPhase) || (exploitation ? "demande_nouvelle" : "a_venir");
+    const demandeCfg = DEMANDE_SERVICE_CONFIG[svc] || null;
+    const exploitation = !!demandeCfg;
+    ficheDraftPhase = (!ao && presetPhase) || (demandeCfg ? demandeCfg.phase : "a_venir");
 
     populateSelect(ficheEl("f-type_client"), TYPE_CLIENT_OPTIONS);
     populateSelect(ficheEl("f-priorite"), AO_PRIORITE_OPTIONS, "— Non définie —");
     // Une valeur hors liste (ex. ancien type) reste proposée pour ne pas être
     // effacée par l'enregistrement automatique.
-    const typeOptions = exploitation ? DEMANDE_TYPE_OPTIONS : TYPE_AO_OPTIONS;
+    const typeOptions = demandeCfg ? demandeCfg.types : TYPE_AO_OPTIONS;
     populateSelect(ficheEl("f-type"), data.type && !typeOptions.includes(data.type) ? [...typeOptions, data.type] : typeOptions);
-    const resultatOptions = exploitation ? DEMANDE_RESULTAT_OPTIONS : RESULTAT_OPTIONS;
+    const resultatOptions = demandeCfg ? demandeCfg.resultats : RESULTAT_OPTIONS;
     populateSelect(ficheEl("f-resultat"), data.resultat && !resultatOptions.includes(data.resultat) ? [...resultatOptions, data.resultat] : resultatOptions);
     populateSelect(ficheEl("f-motif-categorie"), MOTIF_OPTIONS, "— Aucun —");
     writeAOForm(data);
@@ -6325,7 +6371,7 @@
       ficheEl("f-contrat_id").focus();
       return;
     }
-    if (values.type === "Avenant" && !values.contrat_id && !isAOTravaux(values) && !isAOExploitation(values)) {
+    if (values.type === "Avenant" && !values.contrat_id && !isAOTravaux(values) && !isAODemande(values)) {
       setAOSaveStatus("Choisis le contrat de l'avenant", true);
       ficheEl("f-contrat_id").focus();
       return;
@@ -9789,9 +9835,19 @@
 
   const nav = document.getElementById("main-nav");
 
+  // "direction" (2026-12-03) réutilise l'écran du pipeline, limité au
+  // service Direction ; "pipeline" (Suivi agence) affiche les autres.
   function showScreen(name) {
+    const screen = name === "direction" ? "pipeline" : name;
+    if (screen === "pipeline") {
+      const scope = name === "direction" ? "Direction" : "agence";
+      if (scope !== pipelineScope) {
+        pipelineScope = scope;
+        if (typeof renderPipeline === "function" && currentProfile) renderPipeline();
+      }
+    }
     document.querySelectorAll(".screen").forEach((el) => {
-      el.classList.toggle("active", el.id === `screen-${name}`);
+      el.classList.toggle("active", el.id === `screen-${screen}`);
     });
     nav.querySelectorAll("button").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.screen === name);
