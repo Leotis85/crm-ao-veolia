@@ -559,7 +559,9 @@ service), toujours **rattachée à un contrat** de la contrathèque
 
 ### 9 ter bis. Onglet Direction (2026-12-03)
 
-Onglet de navigation « Direction » (à côté de « Suivi agence ») : pipeline
+Sous-onglet « Direction » du Suivi agence (comme Commerce / Travaux /
+Exploitation ; **en premier et ouvert par défaut pour le rôle direction**,
+en dernier pour les autres) : pipeline
 des **demandes de la direction** sur les sujets de l'agence. Même mécanique
 que les demandes Exploitation (`aos` avec `service = {Direction}`,
 `DEMANDE_SERVICE_CONFIG` dans crm.html) :

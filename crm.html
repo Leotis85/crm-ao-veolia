@@ -2406,7 +2406,6 @@
   <nav id="main-nav">
     <button data-screen="accueil" class="active">Accueil</button>
     <button data-screen="pipeline">Suivi agence</button>
-    <button data-screen="direction">Direction</button>
     <button data-screen="contrats">Contrathèque</button>
     <button data-screen="plan-charge">Plan de charge</button>
     <button data-screen="todo">ToDo</button>
@@ -3875,7 +3874,6 @@
   function screenAllowed(name) {
     if (name === "todo") return effectiveRole() !== "visiteur";
     if (name === "plan-charge") return myServices().some((s) => s === "Commerce" || s === "Travaux");
-    if (name === "direction") return myServices().includes("Direction");
     return true;
   }
 
@@ -4001,8 +3999,6 @@
   const PRESTATION_OPTIONS = ["P1", "P2", "P3", "P5", "PFI", "R1", "R2", "CPE"];
   const TYPE_MARCHE_OPTIONS = PRESTATION_OPTIONS;
   const SERVICE_OPTIONS = ["Commerce", "Travaux", "Exploitation", "Direction"];
-  // Onglets de "Suivi agence" (la Direction a son propre onglet de navigation).
-  const AGENCE_SERVICES = ["Commerce", "Travaux", "Exploitation"];
   // Services qui ont un plan de charge / des KPI d'AO (pas l'Exploitation).
   const AO_SERVICES = ["Commerce", "Travaux"];
   const RESULTAT_OPTIONS = ["En cours", "Gagné", "Perdu", "Abandonné"];
@@ -4865,21 +4861,21 @@
   // un seul service (voir §9 PROJET.md) : la vue Kanban en affiche un à la
   // fois plutôt que de les mélanger.
   let activePipelineService = "";
-  // "agence" (Suivi agence : Commerce / Travaux / Exploitation) ou "Direction".
-  let pipelineScope = "agence";
 
+  // Sous-onglets du Suivi agence. Direction (2026-12-03) : en premier pour le
+  // rôle direction (c'est l'onglet ouvert par défaut), en dernier sinon.
   function availablePipelineServices() {
     if (!currentProfile) return [];
-    if (canSeeAll()) return SERVICE_OPTIONS;
-    return effectiveServices().filter((s) => SERVICE_OPTIONS.includes(s));
+    const list = canSeeAll() ? SERVICE_OPTIONS : effectiveServices().filter((s) => SERVICE_OPTIONS.includes(s));
+    if (effectiveRole() === "direction" && list.includes("Direction")) {
+      return ["Direction", ...list.filter((s) => s !== "Direction")];
+    }
+    return list;
   }
 
   function renderPipelineServiceTabs() {
     const wrap = document.getElementById("pipeline-service-tabs");
-    document.getElementById("pipeline-title").textContent = pipelineScope === "Direction" ? "Direction" : "Suivi agence";
-    const available = pipelineScope === "Direction"
-      ? availablePipelineServices().filter((x) => x === "Direction")
-      : availablePipelineServices().filter((x) => AGENCE_SERVICES.includes(x));
+    const available = availablePipelineServices();
     if (available.length < 2) {
       wrap.hidden = true;
       activePipelineService = available[0] || "";
@@ -5577,7 +5573,7 @@
   function openAOFromAnywhere(ao) {
     const svc = aoServiceOf(ao);
     if (svc && availablePipelineServices().includes(svc)) activePipelineService = svc;
-    showScreen(svc === "Direction" ? "direction" : "pipeline");
+    showScreen("pipeline");
     renderPipeline();
     openAOForm(ao);
   }
@@ -9835,19 +9831,9 @@
 
   const nav = document.getElementById("main-nav");
 
-  // "direction" (2026-12-03) réutilise l'écran du pipeline, limité au
-  // service Direction ; "pipeline" (Suivi agence) affiche les autres.
   function showScreen(name) {
-    const screen = name === "direction" ? "pipeline" : name;
-    if (screen === "pipeline") {
-      const scope = name === "direction" ? "Direction" : "agence";
-      if (scope !== pipelineScope) {
-        pipelineScope = scope;
-        if (typeof renderPipeline === "function" && currentProfile) renderPipeline();
-      }
-    }
     document.querySelectorAll(".screen").forEach((el) => {
-      el.classList.toggle("active", el.id === `screen-${screen}`);
+      el.classList.toggle("active", el.id === `screen-${name}`);
     });
     nav.querySelectorAll("button").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.screen === name);
