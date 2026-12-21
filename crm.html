@@ -3880,7 +3880,7 @@
   // avec les données filtrées comme le ferait le serveur pour ce profil.
   // ---------------------------------------------------------------------
   const ROLE_LABELS = { admin: "admin", direction: "direction", membre: "", visiteur: "visiteur" };
-  let viewAs = ""; // "" | "direction" | "visiteur" | "membre:<service>"
+  let viewAs = ""; // "" | "direction" | "visiteur" | "membre:<service>" | "membre:Exploitation:<secteur>"
 
   function realRole() {
     const r = currentProfile ? currentProfile.role : "";
@@ -3890,8 +3890,22 @@
     return viewAs ? viewAs.split(":")[0] : realRole();
   }
   function effectiveServices() {
-    if (viewAs.startsWith("membre:")) return [viewAs.slice("membre:".length)];
+    if (viewAs.startsWith("membre:")) return [viewAs.split(":")[1]];
     return (currentProfile && currentProfile.service) || [];
+  }
+  // Secteurs du compte (2026-12-21, migrate_secteurs.sql) : vide = pas de
+  // restriction. Ne restreint que le suivi d'exploitation (côté serveur :
+  // ao_secteur_ok / sollicitation_secteur_ok).
+  function effectiveSecteurs() {
+    if (viewAs.startsWith("membre:")) return viewAs.split(":")[2] ? [viewAs.split(":")[2]] : [];
+    return (currentProfile && currentProfile.secteur) || [];
+  }
+  // Même règle que contrat_secteur_ok() côté serveur.
+  function contratSecteurOkForView(contratId, contrats) {
+    const mine = effectiveSecteurs();
+    if (canSeeAll() || !mine.length || !contratId) return true;
+    const c = (contrats || []).find((x) => x.id === contratId);
+    return !c || !c.secteur || mine.includes(c.secteur);
   }
   function canSeeAll() {
     return ["admin", "direction", "visiteur"].includes(effectiveRole());
@@ -3917,25 +3931,27 @@
     return true;
   }
 
-  // Même règle que ao_visible() côté serveur.
-  function aoVisibleForView(ao) {
+  // Même règles que ao_visible() et ao_secteur_ok() côté serveur.
+  function aoVisibleForView(ao, contrats) {
     if (canSeeAll()) return true;
     const services = ao.service || [];
-    return !services.length || services.some((s) => effectiveServices().includes(s));
+    if (services.length && !services.some((s) => effectiveServices().includes(s))) return false;
+    return !services.includes("Exploitation") || contratSecteurOkForView(ao.contrat_id, contrats);
   }
 
   // Filtre des données pour un aperçu "Voir comme" (le serveur, lui, renvoie
   // déjà tout à l'admin). Même règles que le RLS.
   function filterDataForView(data) {
     if (!viewAs) return data;
-    data.aos = data.aos.filter(aoVisibleForView);
+    data.aos = data.aos.filter((ao) => aoVisibleForView(ao, data.contrats));
     const aoIds = new Set(data.aos.map((a) => a.id));
     const visiteur = effectiveRole() === "visiteur";
     data.taches = data.taches.filter((t) =>
       (t.ao_lie && aoIds.has(t.ao_lie)) || (!visiteur && (t.assigne_a || []).includes(currentProfile.display_name)));
     if (!canSeeAll()) {
       data.sollicitations = (data.sollicitations || []).filter((x) =>
-        effectiveServices().includes(x.from_service) || effectiveServices().includes(x.to_service));
+        (effectiveServices().includes(x.from_service) || effectiveServices().includes(x.to_service))
+        && (![x.from_service, x.to_service].includes("Exploitation") || contratSecteurOkForView(x.contrat_id, data.contrats)));
     }
     return data;
   }
@@ -3953,8 +3969,13 @@
     } else if (readOnly) {
       banner.textContent = "Accès en lecture seule : consultation uniquement.";
     }
+    const secteurs = canSeeAll() ? [] : effectiveSecteurs();
     currentUserNameEl.textContent = currentProfile.display_name
-      + (ROLE_LABELS[realRole()] ? ` (${ROLE_LABELS[realRole()]})` : "");
+      + (ROLE_LABELS[realRole()] ? ` (${ROLE_LABELS[realRole()]})` : "")
+      + (secteurs.length ? ` · ${secteurs.join(", ")}` : "");
+    // Contrathèque : visible en entier, mais présélectionnée sur le secteur
+    // du compte quand il n'en a qu'un (modifiable ensuite).
+    contratFilters.secteur = secteurs.length === 1 ? secteurs[0] : "";
     document.querySelectorAll("#main-nav button[data-screen]").forEach((btn) => {
       btn.hidden = !screenAllowed(btn.dataset.screen);
     });
@@ -3971,6 +3992,7 @@
       ["direction", "Voir comme : Direction"],
       ["visiteur", "Voir comme : Visiteur"],
       ...ALL_SERVICES.map((svc) => [`membre:${svc}`, `Voir comme : membre ${svc}`]),
+      ...SECTEUR_OPTIONS.map((sec) => [`membre:Exploitation:${sec}`, `Voir comme : membre Exploitation ${sec}`]),
     ].map(([v, l]) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`).join("");
     sel.value = viewAs;
     sel.addEventListener("change", async () => {

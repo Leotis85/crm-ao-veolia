@@ -656,6 +656,26 @@ plusieurs heures) ; lecture seule.
 - App : bouton « 📅 Agenda » de l'en-tête (adresses à copier + marche à
   suivre ; « Régénérer les adresses » pour l'admin).
 
+### 9 sexies. Secteurs des comptes (2026-12-21, `supabase/migrate_secteurs.sql`)
+
+Pour étendre l'Exploitation aux secteurs de l'agence : `profiles.secteur`
+(B1, B2, B3… un ou plusieurs ; **vide = pas de restriction**), protégé comme
+le rôle et le service (un utilisateur ne peut pas changer le sien).
+- **Ne restreint que le suivi d'exploitation** : un membre qui a des
+  secteurs ne voit que les demandes Exploitation dont le **contrat** est dans
+  un de ses secteurs, ainsi que leurs tâches et les sollicitations
+  Exploitation correspondantes. Contrat absent ou sans secteur : visible par
+  tous. Imposé côté serveur (`ao_secteur_ok`, `sollicitation_secteur_ok`,
+  policies `aos_*`, `tache_visible`, `save_crm_data`).
+- **Contrathèque visible en entier**, avec le filtre Secteur présélectionné
+  sur le secteur du compte quand il n'en a qu'un. AO Commerce / Travaux,
+  contacts, entreprises, reporting : inchangés. Admin, direction, visiteur
+  voient tout.
+- Le secteur s'affiche à côté du nom dans l'en-tête ; « Voir comme » propose
+  « membre Exploitation B1 / B2 / B3 ».
+- Donner un secteur : `update public.profiles set secteur = '{B1}' where
+  display_name = 'Prénom';` (plusieurs : `'{B1,B2}'`, retirer : `'{}'`).
+
 ## 10. Plan de charge (ajouté le 2026-10-07)
 
 Nouvel écran "Plan de charge" (nav principale) : un Gantt horizontal par

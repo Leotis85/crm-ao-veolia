@@ -43,6 +43,10 @@ create table public.profiles (
   role text not null default 'membre'
     constraint profiles_role_check check (role in ('admin', 'direction', 'membre', 'visiteur')),
   service text[] not null default '{}',
+  -- Secteurs de l'agence couverts (2026-12-21, migrate_secteurs.sql) : B1,
+  -- B2, B3… Vide = pas de restriction. Ne restreint que le suivi
+  -- d'exploitation (demandes Exploitation), voir ao_secteur_ok().
+  secteur text[] not null default '{}',
   created_at timestamptz not null default now()
 );
 
@@ -101,6 +105,78 @@ as $$
 $$;
 
 
+-- Secteurs (2026-12-21, migrate_secteurs.sql) : un membre qui a des secteurs
+-- (profiles.secteur) ne voit que les demandes Exploitation dont le contrat
+-- est dans un de ses secteurs. Contrat absent ou sans secteur : visible par
+-- tous. Ne concerne ni les AO Commerce / Travaux, ni la contrathèque, ni qui
+-- voit tout (admin, direction, visiteur). plpgsql : le corps n'est vérifié
+-- qu'à l'exécution (les tables aos / contrats sont créées plus bas).
+create or replace function public.current_secteurs()
+returns text[]
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select coalesce((select secteur from public.profiles where id = auth.uid()), '{}'::text[]);
+$$;
+
+create or replace function public.contrat_secteur_ok(p_contrat_id text)
+returns boolean
+language plpgsql
+security definer
+stable
+set search_path = public
+as $$
+declare
+  mine text[] := public.current_secteurs();
+  sect text;
+begin
+  if cardinality(mine) = 0 or p_contrat_id is null then
+    return true;
+  end if;
+  select secteur into sect from public.contrats where id = p_contrat_id;
+  return coalesce(sect, '') = '' or sect = any(mine);
+end;
+$$;
+
+create or replace function public.ao_secteur_ok(p_ao_id text)
+returns boolean
+language plpgsql
+security definer
+stable
+set search_path = public
+as $$
+declare
+  svc text[];
+  ctr text;
+begin
+  if public.can_see_all() or cardinality(public.current_secteurs()) = 0 then
+    return true;
+  end if;
+  select service, contrat_id into svc, ctr from public.aos where id = p_ao_id;
+  if svc is null or not ('Exploitation' = any(svc)) then
+    return true;
+  end if;
+  return public.contrat_secteur_ok(ctr);
+end;
+$$;
+
+create or replace function public.sollicitation_secteur_ok(s_from text, s_to text, s_contrat_id text)
+returns boolean
+language plpgsql
+security definer
+stable
+set search_path = public
+as $$
+begin
+  if public.can_see_all() or not ('Exploitation' in (s_from, s_to)) then
+    return true;
+  end if;
+  return public.contrat_secteur_ok(s_contrat_id);
+end;
+$$;
+
 -- Création auto du profil à l'inscription d'un utilisateur (Dashboard >
 -- Authentication > Add user). display_name par défaut = partie locale de
 -- l'email ; à corriger ensuite manuellement si besoin.
@@ -138,6 +214,7 @@ begin
   if auth.uid() is not null and not public.is_admin() then
     new.role := old.role;
     new.service := old.service;
+    new.secteur := old.secteur;
   end if;
   return new;
 end;
@@ -258,7 +335,8 @@ create table public.aos (
   -- est une ligne aos avec service = {Exploitation}, rattachée à un contrat.
   date_demande date,
   date_echeance date,
-  demandeur_id text references public.contacts (id) on delete set null,
+  -- Lien vers contacts ajouté après la création de la table contacts (plus bas).
+  demandeur_id text,
   lieu text not null default '',
   notes text not null default '',
   fichiers text[] not null default '{}',
@@ -296,7 +374,7 @@ alter table public.aos enable row level security;
 
 create policy aos_select on public.aos
   for select to authenticated
-  using (public.ao_visible(service));
+  using (public.ao_visible(service) and public.ao_secteur_ok(id));
 
 create policy aos_insert on public.aos
   for insert to authenticated
@@ -304,12 +382,12 @@ create policy aos_insert on public.aos
 
 create policy aos_update on public.aos
   for update to authenticated
-  using (public.can_write() and public.ao_visible(service))
+  using (public.can_write() and public.ao_visible(service) and public.ao_secteur_ok(id))
   with check (public.can_write() and public.ao_visible(service));
 
 create policy aos_delete on public.aos
   for delete to authenticated
-  using (public.can_write() and public.ao_visible(service));
+  using (public.can_write() and public.ao_visible(service) and public.ao_secteur_ok(id));
 
 -- ---------------------------------------------------------------------------
 -- 3. Tâches — PROJET.md §4.2 (personnelles : visibles par leur assigné + admin)
@@ -357,7 +435,7 @@ as $$
     ) = any(t_assigne_a)
     or (
       t_ao_lie is not null
-      and exists (select 1 from public.aos a where a.id = t_ao_lie and public.ao_visible(a.service))
+      and exists (select 1 from public.aos a where a.id = t_ao_lie and public.ao_visible(a.service) and public.ao_secteur_ok(a.id))
     );
 $$;
 
@@ -404,6 +482,12 @@ create table public.contacts (
   last_modified timestamptz not null default now(),
   modified_by text not null default ''
 );
+
+-- aos.demandeur_id (migrate_exploitation.sql) : contrainte posée ici, la
+-- table contacts étant créée après aos.
+alter table public.aos
+  add constraint aos_demandeur_id_fkey foreign key (demandeur_id)
+  references public.contacts (id) on delete set null;
 
 alter table public.contacts enable row level security;
 
@@ -543,7 +627,7 @@ alter table public.sollicitations enable row level security;
 
 create policy sollicitations_select on public.sollicitations
   for select to authenticated
-  using (public.sollicitation_visible(from_service, to_service, created_by));
+  using (public.sollicitation_visible(from_service, to_service, created_by) and (created_by = coalesce((select display_name from public.profiles where id = auth.uid()), '') or public.sollicitation_secteur_ok(from_service, to_service, contrat_id)));
 
 create policy sollicitations_insert on public.sollicitations
   for insert to authenticated
@@ -551,12 +635,12 @@ create policy sollicitations_insert on public.sollicitations
 
 create policy sollicitations_update on public.sollicitations
   for update to authenticated
-  using (public.can_write() and public.sollicitation_visible(from_service, to_service, created_by))
+  using (public.can_write() and (public.sollicitation_visible(from_service, to_service, created_by) and (created_by = coalesce((select display_name from public.profiles where id = auth.uid()), '') or public.sollicitation_secteur_ok(from_service, to_service, contrat_id))))
   with check (public.can_write() and public.sollicitation_visible(from_service, to_service, created_by));
 
 create policy sollicitations_delete on public.sollicitations
   for delete to authenticated
-  using (public.can_write() and public.sollicitation_visible(from_service, to_service, created_by));
+  using (public.can_write() and (public.sollicitation_visible(from_service, to_service, created_by) and (created_by = coalesce((select display_name from public.profiles where id = auth.uid()), '') or public.sollicitation_secteur_ok(from_service, to_service, contrat_id))));
 
 -- Bloc-notes partagé entre les tuiles d'une sollicitation acceptée
 -- (2026-11-30, migrate_notes_partagees.sql).
@@ -814,7 +898,7 @@ begin
     -- modification/suppression exige que la ligne actuelle en base soit déjà
     -- visible par l'appelant (même règle que la lecture, ao_visible()).
     if expected is not null and not exists (
-      select 1 from public.aos where id = row_id and public.ao_visible(service)
+      select 1 from public.aos where id = row_id and public.ao_visible(service) and public.ao_secteur_ok(id)
     ) then
       forbidden := forbidden || jsonb_build_object('table', 'aos', 'id', row_id);
       continue;
@@ -906,7 +990,7 @@ begin
     row_id := row_data->>'id';
     expected := nullif(row_data->>'expected_last_modified', '')::timestamptz;
 
-    if not exists (select 1 from public.aos where id = row_id and public.ao_visible(service)) then
+    if not exists (select 1 from public.aos where id = row_id and public.ao_visible(service) and public.ao_secteur_ok(id)) then
       forbidden := forbidden || jsonb_build_object('table', 'aos', 'id', row_id);
       continue;
     end if;
