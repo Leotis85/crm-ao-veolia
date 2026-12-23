@@ -106,18 +106,32 @@
     color: var(--color-text-muted);
     margin-right: 4px;
   }
-  .pipeline-secteur-tabs button {
+  .pipeline-secteur-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
     border-radius: 999px;
-    padding: 4px 12px;
+    padding: 3px 11px 3px 8px;
     font-size: 12px;
     font-weight: 600;
     color: var(--color-text);
     cursor: pointer;
   }
-  .pipeline-secteur-tabs button:hover { border-color: var(--color-primary); }
-  .pipeline-secteur-tabs button.active { background: #ecfdf5; border-color: var(--color-primary); color: var(--color-primary); }
+  .pipeline-secteur-chip input { margin: 0; cursor: pointer; }
+  .pipeline-secteur-chip:hover { border-color: var(--color-primary); }
+  .pipeline-secteur-chip.active { background: #ecfdf5; border-color: var(--color-primary); color: var(--color-primary); }
+  .pipeline-secteur-all {
+    border: none;
+    background: transparent;
+    color: var(--color-primary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 3px 6px;
+  }
+  .pipeline-secteur-all:hover { text-decoration: underline; }
   .pipeline-secteur-count { font-weight: 500; opacity: 0.7; margin-left: 2px; }
   .badge-secteur {
     display: inline-block;
@@ -3934,19 +3948,12 @@
     if (viewAs.startsWith("membre:")) return [viewAs.split(":")[1]];
     return (currentProfile && currentProfile.service) || [];
   }
-  // Secteurs du compte (2026-12-21, migrate_secteurs.sql) : vide = pas de
-  // restriction. Ne restreint que le suivi d'exploitation (côté serveur :
-  // ao_secteur_ok / sollicitation_secteur_ok).
+  // Secteurs du compte (profiles.secteur, 2026-12-21). Depuis le 2026-12-23
+  // ils ne restreignent plus rien : ils précochent seulement le filtre
+  // secteur du suivi d'exploitation et de la contrathèque.
   function effectiveSecteurs() {
     if (viewAs.startsWith("membre:")) return viewAs.split(":")[2] ? [viewAs.split(":")[2]] : [];
     return (currentProfile && currentProfile.secteur) || [];
-  }
-  // Même règle que contrat_secteur_ok() côté serveur.
-  function contratSecteurOkForView(contratId, contrats) {
-    const mine = effectiveSecteurs();
-    if (canSeeAll() || !mine.length || !contratId) return true;
-    const c = (contrats || []).find((x) => x.id === contratId);
-    return !c || !c.secteur || mine.includes(c.secteur);
   }
   function canSeeAll() {
     return ["admin", "direction", "visiteur"].includes(effectiveRole());
@@ -3972,27 +3979,25 @@
     return true;
   }
 
-  // Même règles que ao_visible() et ao_secteur_ok() côté serveur.
-  function aoVisibleForView(ao, contrats) {
+  // Même règle que ao_visible() côté serveur.
+  function aoVisibleForView(ao) {
     if (canSeeAll()) return true;
     const services = ao.service || [];
-    if (services.length && !services.some((s) => effectiveServices().includes(s))) return false;
-    return !services.includes("Exploitation") || contratSecteurOkForView(ao.contrat_id, contrats);
+    return !services.length || services.some((s) => effectiveServices().includes(s));
   }
 
   // Filtre des données pour un aperçu "Voir comme" (le serveur, lui, renvoie
   // déjà tout à l'admin). Même règles que le RLS.
   function filterDataForView(data) {
     if (!viewAs) return data;
-    data.aos = data.aos.filter((ao) => aoVisibleForView(ao, data.contrats));
+    data.aos = data.aos.filter(aoVisibleForView);
     const aoIds = new Set(data.aos.map((a) => a.id));
     const visiteur = effectiveRole() === "visiteur";
     data.taches = data.taches.filter((t) =>
       (t.ao_lie && aoIds.has(t.ao_lie)) || (!visiteur && (t.assigne_a || []).includes(currentProfile.display_name)));
     if (!canSeeAll()) {
       data.sollicitations = (data.sollicitations || []).filter((x) =>
-        (effectiveServices().includes(x.from_service) || effectiveServices().includes(x.to_service))
-        && (![x.from_service, x.to_service].includes("Exploitation") || contratSecteurOkForView(x.contrat_id, data.contrats)));
+        effectiveServices().includes(x.from_service) || effectiveServices().includes(x.to_service));
     }
     return data;
   }
@@ -4014,9 +4019,11 @@
     currentUserNameEl.textContent = currentProfile.display_name
       + (ROLE_LABELS[realRole()] ? ` (${ROLE_LABELS[realRole()]})` : "")
       + (secteurs.length ? ` · ${secteurs.join(", ")}` : "");
-    // Contrathèque : visible en entier, mais présélectionnée sur le secteur
-    // du compte quand il n'en a qu'un (modifiable ensuite).
+    // Contrathèque : présélectionnée sur le secteur du compte quand il n'en a
+    // qu'un ; suivi d'exploitation : cases précochées sur ses secteurs (+
+    // « Sans secteur »), tout coché sinon. Modifiables ensuite.
     contratFilters.secteur = secteurs.length === 1 ? secteurs[0] : "";
+    exploitSecteursCoches = new Set(secteurs.length ? [...secteurs, SANS_SECTEUR] : [...SECTEUR_OPTIONS, SANS_SECTEUR]);
     document.querySelectorAll("#main-nav button[data-screen]").forEach((btn) => {
       btn.hidden = !screenAllowed(btn.dataset.screen);
     });
@@ -5080,25 +5087,22 @@
     return list;
   }
 
-  // --- Pipeline Exploitation par secteur (2026-12-23) ---
-  // Le secteur d'une demande est celui de son contrat. Qui n'est pas limité
-  // à un secteur (direction, admin, visiteur, membre sans secteur) bascule
-  // entre Tous / B1 / B2 / B3 ; un membre limité ne voit que les siens (le
-  // serveur ne lui renvoie de toute façon que ceux-là).
+  // --- Pipeline Exploitation : filtre par secteur (2026-12-23) ---
+  // Le secteur d'une demande est celui de son contrat. Cases à cocher
+  // précochées sur le(s) secteur(s) du compte (+ « Sans secteur »), tout
+  // coché pour qui n'en a pas (direction…). Aucune restriction d'accès :
+  // chacun peut cocher les autres secteurs.
   const SANS_SECTEUR = "__none__";
-  let activeExploitSecteur = "";
+  let exploitSecteursCoches = new Set();
 
   function aoSecteur(ao) {
     const c = findContrat(ao.contrat_id);
     return (c && c.secteur) || "";
   }
 
-  function exploitSecteurChoices() {
-    const mine = canSeeAll() ? [] : effectiveSecteurs();
-    const base = mine.length ? [...mine] : [...SECTEUR_OPTIONS];
-    const demandes = appData.aos.filter((a) => (a.service || []).includes("Exploitation"));
-    const hasNone = demandes.some((a) => !aoSecteur(a));
-    return { mine, choices: [...base, ...(hasNone ? [SANS_SECTEUR] : [])], demandes };
+  function aoSecteurCoche(ao) {
+    const sec = aoSecteur(ao);
+    return exploitSecteursCoches.has(sec || SANS_SECTEUR);
   }
 
   function renderPipelineSecteurTabs() {
@@ -5107,29 +5111,31 @@
       wrap.hidden = true;
       return;
     }
-    const { mine, choices, demandes } = exploitSecteurChoices();
-    if (activeExploitSecteur && !choices.includes(activeExploitSecteur)) activeExploitSecteur = "";
+    const demandes = appData.aos.filter((a) => (a.service || []).includes("Exploitation") && a.resultat === "En cours");
+    // Un secteur hors liste (ex. ancien code) reste filtrable.
+    const extra = [...new Set(demandes.map(aoSecteur).filter((x) => x && !SECTEUR_OPTIONS.includes(x)))];
+    const choices = [...SECTEUR_OPTIONS, ...extra, SANS_SECTEUR];
+    const count = (sec) => demandes.filter((a) => (aoSecteur(a) || SANS_SECTEUR) === sec).length;
     wrap.hidden = false;
-    // Un seul secteur : simple rappel, pas de bascule.
-    if (mine.length === 1) {
-      activeExploitSecteur = "";
-      wrap.innerHTML = `<span class="pipeline-secteur-label">Secteur ${escapeHtml(mine[0])}</span>`;
-      return;
-    }
-    const enCours = (list) => list.filter((a) => a.resultat === "En cours").length;
-    const count = (sec) => enCours(demandes.filter((a) => (sec === SANS_SECTEUR ? !aoSecteur(a) : aoSecteur(a) === sec)));
-    const tabs = [{ value: "", label: "Tous les secteurs", n: enCours(demandes) }]
-      .concat(choices.map((sec) => ({ value: sec, label: sec === SANS_SECTEUR ? "Sans secteur" : sec, n: count(sec) })));
-    wrap.innerHTML = `<span class="pipeline-secteur-label">Secteur</span>` + tabs.map((t) => `
-      <button type="button" class="${t.value === activeExploitSecteur ? "active" : ""}" data-secteur="${escapeHtml(t.value)}">
-        ${escapeHtml(t.label)} <span class="pipeline-secteur-count">${t.n}</span>
-      </button>
-    `).join("");
-    wrap.querySelectorAll("button").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        activeExploitSecteur = btn.dataset.secteur;
+    wrap.innerHTML = `<span class="pipeline-secteur-label">Secteurs</span>` + choices.map((sec) => `
+      <label class="pipeline-secteur-chip${exploitSecteursCoches.has(sec) ? " active" : ""}">
+        <input type="checkbox" value="${escapeHtml(sec)}"${exploitSecteursCoches.has(sec) ? " checked" : ""}>
+        ${escapeHtml(sec === SANS_SECTEUR ? "Sans secteur" : sec)} <span class="pipeline-secteur-count">${count(sec)}</span>
+      </label>
+    `).join("") + `<button type="button" class="pipeline-secteur-all">${choices.every((c) => exploitSecteursCoches.has(c)) ? "Mes secteurs" : "Tout cocher"}</button>`;
+    wrap.querySelectorAll("input[type=checkbox]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        if (cb.checked) exploitSecteursCoches.add(cb.value);
+        else exploitSecteursCoches.delete(cb.value);
         renderPipeline();
       });
+    });
+    wrap.querySelector(".pipeline-secteur-all").addEventListener("click", () => {
+      const mine = effectiveSecteurs();
+      exploitSecteursCoches = choices.every((c) => exploitSecteursCoches.has(c)) && mine.length
+        ? new Set([...mine, SANS_SECTEUR])
+        : new Set(choices);
+      renderPipeline();
     });
   }
 
@@ -5205,10 +5211,7 @@
     if (pipelineFilters.type_marche && !(ao.type_marche || []).includes(pipelineFilters.type_marche)) return false;
     if (pipelineFilters.assigne_a && !ao.assigne_a.includes(pipelineFilters.assigne_a)) return false;
     if (pipelineFilters.priorite && ao.priorite !== pipelineFilters.priorite) return false;
-    if (activePipelineService === "Exploitation" && activeExploitSecteur) {
-      const sec = aoSecteur(ao);
-      if (activeExploitSecteur === SANS_SECTEUR ? sec : sec !== activeExploitSecteur) return false;
-    }
+    if (activePipelineService === "Exploitation" && !aoSecteurCoche(ao)) return false;
     return true;
   }
 
@@ -5234,9 +5237,9 @@
       : (showDeadline ? daysBetween(ao.date_remise) : null);
     const marche = (ao.type_marche || []).join(", ");
     const demandeur = demande && ao.demandeur_id ? appData.contacts.find((c) => c.id === ao.demandeur_id) : null;
-    // Vue "Tous les secteurs" : le secteur du contrat est rappelé sur la carte.
-    const secteurBadge = (ao.service || []).includes("Exploitation") && !activeExploitSecteur && aoSecteur(ao)
-      && !(effectiveSecteurs().length === 1 && !canSeeAll()) ? aoSecteur(ao) : "";
+    // Plusieurs secteurs cochés : le secteur du contrat est rappelé sur la carte.
+    const secteurBadge = (ao.service || []).includes("Exploitation") && aoSecteur(ao)
+      && [...exploitSecteursCoches].filter((x) => x !== SANS_SECTEUR).length > 1 ? aoSecteur(ao) : "";
     const sub = demande
       ? [demandeur ? demandeur.nom : "", ao.date_demande ? `demandée le ${formatDate(ao.date_demande)}` : ""]
       : [entrepriseNom(ao.syndic_id), ao.type_client, marche];

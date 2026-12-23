@@ -656,31 +656,24 @@ plusieurs heures) ; lecture seule.
 - App : bouton « 📅 Agenda » de l'en-tête (adresses à copier + marche à
   suivre ; « Régénérer les adresses » pour l'admin).
 
-### 9 sexies. Secteurs des comptes (2026-12-21, `supabase/migrate_secteurs.sql`)
+### 9 sexies. Secteurs des comptes (2026-12-21, `supabase/migrate_secteurs.sql`, puis `supabase/migrate_secteurs_filtre.sql` le 2026-12-23)
 
-Pour étendre l'Exploitation aux secteurs de l'agence : `profiles.secteur`
-(B1, B2, B3… un ou plusieurs ; **vide = pas de restriction**), protégé comme
+`profiles.secteur` (B1, B2, B3… un ou plusieurs, vide = aucun), protégé comme
 le rôle et le service (un utilisateur ne peut pas changer le sien).
-- **Ne restreint que le suivi d'exploitation** : un membre qui a des
-  secteurs ne voit que les demandes Exploitation dont le **contrat** est dans
-  un de ses secteurs, ainsi que leurs tâches et les sollicitations
-  Exploitation correspondantes. Contrat absent ou sans secteur : visible par
-  tous. Imposé côté serveur (`ao_secteur_ok`, `sollicitation_secteur_ok`,
-  policies `aos_*`, `tache_visible`, `save_crm_data`).
-- **Contrathèque visible en entier**, avec le filtre Secteur présélectionné
-  sur le secteur du compte quand il n'en a qu'un. AO Commerce / Travaux,
-  contacts, entreprises, reporting : inchangés. Admin, direction, visiteur
-  voient tout.
+- **Aucune restriction d'accès** depuis le 2026-12-23 (pas de besoin de
+  confidentialité entre secteurs) : `ao_secteur_ok` et
+  `sollicitation_secteur_ok` renvoient toujours `true`. Le secteur ne sert
+  qu'à **précocher les filtres**.
+- **Pipeline Exploitation** (Suivi agence > Exploitation) : cases
+  « B1 · B2 · B3 · Sans secteur » avec le nombre de demandes en cours,
+  précochées sur les secteurs du compte + « Sans secteur » (tout coché pour
+  direction, admin, visiteur et comptes sans secteur). Bouton « Tout cocher /
+  Mes secteurs ». Secteur d'une demande = celui de son contrat. Pastille de
+  secteur sur les cartes quand plusieurs secteurs sont cochés.
+- **Contrathèque** : filtre Secteur présélectionné quand le compte n'a qu'un
+  secteur.
 - Le secteur s'affiche à côté du nom dans l'en-tête ; « Voir comme » propose
   « membre Exploitation B1 / B2 / B3 ».
-- **Pipeline Exploitation par secteur** (2026-12-23) : sous l'onglet
-  Exploitation du Suivi agence, boutons « Tous les secteurs · B1 · B2 · B3 »
-  (+ « Sans secteur » s'il y en a), avec le nombre de demandes en cours.
-  Secteur d'une demande = celui de son contrat. Bascule pour qui n'est pas
-  limité (direction, admin, visiteur, membre sans secteur ; « Tous » par
-  défaut) et pour un membre à plusieurs secteurs (entre les siens) ; un
-  membre limité à un seul secteur voit juste « Secteur B1 ». En vue « Tous »,
-  une pastille rappelle le secteur sur chaque carte.
 - Donner un secteur : `update public.profiles set secteur = '{B1}' where
   display_name = 'Prénom';` (plusieurs : `'{B1,B2}'`, retirer : `'{}'`).
 

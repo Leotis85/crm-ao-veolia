@@ -44,8 +44,9 @@ create table public.profiles (
     constraint profiles_role_check check (role in ('admin', 'direction', 'membre', 'visiteur')),
   service text[] not null default '{}',
   -- Secteurs de l'agence couverts (2026-12-21, migrate_secteurs.sql) : B1,
-  -- B2, B3… Vide = pas de restriction. Ne restreint que le suivi
-  -- d'exploitation (demandes Exploitation), voir ao_secteur_ok().
+  -- B2, B3… Depuis le 2026-12-23 (migrate_secteurs_filtre.sql), sert
+  -- seulement à précocher le filtre secteur (suivi d'exploitation,
+  -- contrathèque) : plus aucune restriction d'accès.
   secteur text[] not null default '{}',
   created_at timestamptz not null default now()
 );
@@ -105,9 +106,11 @@ as $$
 $$;
 
 
--- Secteurs (2026-12-21, migrate_secteurs.sql) : un membre qui a des secteurs
--- (profiles.secteur) ne voit que les demandes Exploitation dont le contrat
--- est dans un de ses secteurs. Contrat absent ou sans secteur : visible par
+-- Secteurs (2026-12-21, migrate_secteurs.sql ; restriction levée le
+-- 2026-12-23, migrate_secteurs_filtre.sql : ao_secteur_ok et
+-- sollicitation_secteur_ok renvoient toujours vrai). Historique : un membre
+-- qui a des secteurs (profiles.secteur) ne voyait que les demandes
+-- Exploitation dont le contrat est dans un de ses secteurs. Contrat absent ou sans secteur : visible par
 -- tous. Ne concerne ni les AO Commerce / Travaux, ni la contrathèque, ni qui
 -- voit tout (admin, direction, visiteur). plpgsql : le corps n'est vérifié
 -- qu'à l'exécution (les tables aos / contrats sont créées plus bas).
@@ -142,39 +145,22 @@ $$;
 
 create or replace function public.ao_secteur_ok(p_ao_id text)
 returns boolean
-language plpgsql
-security definer
-stable
-set search_path = public
+language sql
+immutable
 as $$
-declare
-  svc text[];
-  ctr text;
-begin
-  if public.can_see_all() or cardinality(public.current_secteurs()) = 0 then
-    return true;
-  end if;
-  select service, contrat_id into svc, ctr from public.aos where id = p_ao_id;
-  if svc is null or not ('Exploitation' = any(svc)) then
-    return true;
-  end if;
-  return public.contrat_secteur_ok(ctr);
-end;
+  -- Plus de restriction par secteur depuis le 2026-12-23
+  -- (migrate_secteurs_filtre.sql) : le secteur du compte ne fait que
+  -- précocher le filtre du suivi d'exploitation, chacun peut voir les autres.
+  select true;
 $$;
 
 create or replace function public.sollicitation_secteur_ok(s_from text, s_to text, s_contrat_id text)
 returns boolean
-language plpgsql
-security definer
-stable
-set search_path = public
+language sql
+immutable
 as $$
-begin
-  if public.can_see_all() or not ('Exploitation' in (s_from, s_to)) then
-    return true;
-  end if;
-  return public.contrat_secteur_ok(s_contrat_id);
-end;
+  -- Plus de restriction par secteur depuis le 2026-12-23 (voir ao_secteur_ok).
+  select true;
 $$;
 
 -- Création auto du profil à l'inscription d'un utilisateur (Dashboard >
