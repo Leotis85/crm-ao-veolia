@@ -673,6 +673,14 @@ le rôle et le service (un utilisateur ne peut pas changer le sien).
   voient tout.
 - Le secteur s'affiche à côté du nom dans l'en-tête ; « Voir comme » propose
   « membre Exploitation B1 / B2 / B3 ».
+- **Pipeline Exploitation par secteur** (2026-12-23) : sous l'onglet
+  Exploitation du Suivi agence, boutons « Tous les secteurs · B1 · B2 · B3 »
+  (+ « Sans secteur » s'il y en a), avec le nombre de demandes en cours.
+  Secteur d'une demande = celui de son contrat. Bascule pour qui n'est pas
+  limité (direction, admin, visiteur, membre sans secteur ; « Tous » par
+  défaut) et pour un membre à plusieurs secteurs (entre les siens) ; un
+  membre limité à un seul secteur voit juste « Secteur B1 ». En vue « Tous »,
+  une pastille rappelle le secteur sur chaque carte.
 - Donner un secteur : `update public.profiles set secteur = '{B1}' where
   display_name = 'Prénom';` (plusieurs : `'{B1,B2}'`, retirer : `'{}'`).
 

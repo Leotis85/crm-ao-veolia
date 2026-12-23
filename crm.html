@@ -90,6 +90,46 @@
     cursor: pointer;
   }
 
+  .pipeline-secteur-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: -4px 0 12px;
+  }
+  .pipeline-secteur-tabs[hidden] { display: none; }
+  .pipeline-secteur-label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+    margin-right: 4px;
+  }
+  .pipeline-secteur-tabs button {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text);
+    cursor: pointer;
+  }
+  .pipeline-secteur-tabs button:hover { border-color: var(--color-primary); }
+  .pipeline-secteur-tabs button.active { background: #ecfdf5; border-color: var(--color-primary); color: var(--color-primary); }
+  .pipeline-secteur-count { font-weight: 500; opacity: 0.7; margin-left: 2px; }
+  .badge-secteur {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    margin-bottom: 6px;
+    background: #e0e7ff;
+    color: #3730a3;
+  }
+
   .pipeline-service-tabs button:hover {
     background: var(--color-bg);
   }
@@ -2499,6 +2539,7 @@
   <section class="screen" id="screen-pipeline">
     <h1 id="pipeline-title">Suivi activité</h1>
     <div class="pipeline-service-tabs" id="pipeline-service-tabs" hidden></div>
+    <div class="pipeline-secteur-tabs" id="pipeline-secteur-tabs" hidden></div>
     <div class="toolbar">
       <button type="button" class="btn-primary" id="btn-new-ao">+ Nouvel AO</button>
       <select id="filter-type_client"></select>
@@ -5039,6 +5080,59 @@
     return list;
   }
 
+  // --- Pipeline Exploitation par secteur (2026-12-23) ---
+  // Le secteur d'une demande est celui de son contrat. Qui n'est pas limité
+  // à un secteur (direction, admin, visiteur, membre sans secteur) bascule
+  // entre Tous / B1 / B2 / B3 ; un membre limité ne voit que les siens (le
+  // serveur ne lui renvoie de toute façon que ceux-là).
+  const SANS_SECTEUR = "__none__";
+  let activeExploitSecteur = "";
+
+  function aoSecteur(ao) {
+    const c = findContrat(ao.contrat_id);
+    return (c && c.secteur) || "";
+  }
+
+  function exploitSecteurChoices() {
+    const mine = canSeeAll() ? [] : effectiveSecteurs();
+    const base = mine.length ? [...mine] : [...SECTEUR_OPTIONS];
+    const demandes = appData.aos.filter((a) => (a.service || []).includes("Exploitation"));
+    const hasNone = demandes.some((a) => !aoSecteur(a));
+    return { mine, choices: [...base, ...(hasNone ? [SANS_SECTEUR] : [])], demandes };
+  }
+
+  function renderPipelineSecteurTabs() {
+    const wrap = document.getElementById("pipeline-secteur-tabs");
+    if (activePipelineService !== "Exploitation") {
+      wrap.hidden = true;
+      return;
+    }
+    const { mine, choices, demandes } = exploitSecteurChoices();
+    if (activeExploitSecteur && !choices.includes(activeExploitSecteur)) activeExploitSecteur = "";
+    wrap.hidden = false;
+    // Un seul secteur : simple rappel, pas de bascule.
+    if (mine.length === 1) {
+      activeExploitSecteur = "";
+      wrap.innerHTML = `<span class="pipeline-secteur-label">Secteur ${escapeHtml(mine[0])}</span>`;
+      return;
+    }
+    const enCours = (list) => list.filter((a) => a.resultat === "En cours").length;
+    const count = (sec) => enCours(demandes.filter((a) => (sec === SANS_SECTEUR ? !aoSecteur(a) : aoSecteur(a) === sec)));
+    const tabs = [{ value: "", label: "Tous les secteurs", n: enCours(demandes) }]
+      .concat(choices.map((sec) => ({ value: sec, label: sec === SANS_SECTEUR ? "Sans secteur" : sec, n: count(sec) })));
+    wrap.innerHTML = `<span class="pipeline-secteur-label">Secteur</span>` + tabs.map((t) => `
+      <button type="button" class="${t.value === activeExploitSecteur ? "active" : ""}" data-secteur="${escapeHtml(t.value)}">
+        ${escapeHtml(t.label)} <span class="pipeline-secteur-count">${t.n}</span>
+      </button>
+    `).join("");
+    wrap.querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeExploitSecteur = btn.dataset.secteur;
+        renderPipeline();
+      });
+    });
+  }
+
   function renderPipelineServiceTabs() {
     const wrap = document.getElementById("pipeline-service-tabs");
     const available = availablePipelineServices();
@@ -5111,6 +5205,10 @@
     if (pipelineFilters.type_marche && !(ao.type_marche || []).includes(pipelineFilters.type_marche)) return false;
     if (pipelineFilters.assigne_a && !ao.assigne_a.includes(pipelineFilters.assigne_a)) return false;
     if (pipelineFilters.priorite && ao.priorite !== pipelineFilters.priorite) return false;
+    if (activePipelineService === "Exploitation" && activeExploitSecteur) {
+      const sec = aoSecteur(ao);
+      if (activeExploitSecteur === SANS_SECTEUR ? sec : sec !== activeExploitSecteur) return false;
+    }
     return true;
   }
 
@@ -5136,6 +5234,9 @@
       : (showDeadline ? daysBetween(ao.date_remise) : null);
     const marche = (ao.type_marche || []).join(", ");
     const demandeur = demande && ao.demandeur_id ? appData.contacts.find((c) => c.id === ao.demandeur_id) : null;
+    // Vue "Tous les secteurs" : le secteur du contrat est rappelé sur la carte.
+    const secteurBadge = (ao.service || []).includes("Exploitation") && !activeExploitSecteur && aoSecteur(ao)
+      && !(effectiveSecteurs().length === 1 && !canSeeAll()) ? aoSecteur(ao) : "";
     const sub = demande
       ? [demandeur ? demandeur.nom : "", ao.date_demande ? `demandée le ${formatDate(ao.date_demande)}` : ""]
       : [entrepriseNom(ao.syndic_id), ao.type_client, marche];
@@ -5144,6 +5245,7 @@
         <div class="kanban-card-badges">
           ${ao.type ? `<span class="badge-type-ao">${escapeHtml(ao.type)}</span>` : ""}
           ${AO_PRIORITE_CLASS[ao.priorite] ? `<span class="badge-prio ${AO_PRIORITE_CLASS[ao.priorite]}">${escapeHtml(ao.priorite)}</span>` : ""}
+          ${secteurBadge ? `<span class="badge-secteur">${escapeHtml(secteurBadge)}</span>` : ""}
         </div>
         <div class="list-item-title">${escapeHtml(ao.nom_projet || "(sans nom)")}</div>
         <div class="list-item-sub">${escapeHtml(sub.filter(Boolean).join(" · "))}</div>
@@ -5158,6 +5260,7 @@
 
   function renderPipeline() {
     renderPipelineServiceTabs();
+    renderPipelineSecteurTabs();
     renderPipelineFilters();
     document.getElementById("btn-new-ao").textContent =
       isDemandeService(activePipelineService) ? "+ Nouvelle demande" : "+ Nouvel AO";
